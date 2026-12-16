@@ -240,3 +240,6 @@ html, body {
   .result { grid-template-columns: repeat(2, 1fr); }
   .panel { padding: 26px 22px; }
 }
+
+/* 自由鼠标降级模式（指针锁定不可用）：画布显示十字光标 */
+body.fallback-look #app canvas { cursor: crosshair; }

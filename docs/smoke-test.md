@@ -80,3 +80,15 @@ with sync_playwright() as p:
 - `docs/screenshot-combat.png`：第 3 波战斗（scout 准星对准、重装机/炮机可见、枪模与右手前臂）
 - `docs/screenshot-ads.png`：右键开镜态（FOV 56°、准星收起、全息环对准敌人）
 - `docs/screenshot-boss.png`：第 5 波首领来袭（overlord 金环 1.9 倍体型、横幅「第 5 波 · 敌人 × 7 · 首领来袭」）
+
+---
+
+## 附加验证 · 指针锁定降级（2026-12-16 晚）
+
+| 项 | 模拟条件 | 预期 | 结果 |
+| --- | --- | --- | --- |
+| F1 | `requestPointerLock` 抛 SecurityError（内嵌浏览器禁用） | 点「开始作战」后自动进入自由鼠标模式，`body.fallback-look`，toast 提示 | ✅ state=playing, cls=fallback-look |
+| F2 | 同上，按住左键 0.6s | 正常开火扣弹（30→29） | ✅ shots=1, ammo=29 |
+| F3 | 同上，按 Esc → 点「继续作战」 | 进入暂停面板 → 回到 playing | ✅ |
+| F4 | 同上，死亡结算 → 点「再来一局」 | over → playing 正常重开 | ✅ |
+| F5 | 正常浏览器（pointer lock 可用） | 仍走原 Pointer Lock 路径，不触发降级 | ✅ lock=true, cls='' |

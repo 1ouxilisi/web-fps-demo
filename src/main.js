@@ -596,6 +596,8 @@ let lastShot = -1;
 let firing = false;
 
 let state = 'menu';      // menu | playing | paused | over
+let fallbackLook = false; // 指针锁定不可用（内嵌浏览器/权限受限）时降级为自由鼠标视角
+let lockToken = 0;
 let time = 0;            // 本局游戏时间（秒）
 let wave = 0;
 let waveState = 'intermission';
@@ -620,14 +622,19 @@ window.addEventListener('keydown', (e) => {
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyR' && state === 'playing') reload();
+  if (e.code === 'Escape' && state === 'playing' && fallbackLook) {
+    state = 'paused'; firing = false; aiming = false; setPauseSub(true); showPanel('pause');
+  }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing = false; });
 
 document.addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement !== renderer.domElement) return;
-  yaw -= e.movementX * 0.0022 * sensMul;
-  pitch -= e.movementY * 0.0019 * sensMul;
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (!locked && !fallbackLook) return;
+  if (state !== 'playing') return;
+  yaw -= (e.movementX || 0) * 0.0022 * sensMul;
+  pitch -= (e.movementY || 0) * 0.0019 * sensMul;
   pitch = clamp(pitch, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
 });
 renderer.domElement.addEventListener('mousedown', (e) => {
@@ -886,33 +893,78 @@ function resetGame() {
   updateHud();
 }
 
+function enterPlaying() {
+  state = 'playing';
+  showPanel(null);
+  $('hud').classList.remove('hidden');
+  last = performance.now();
+}
+
+function setPauseSub(freeMouse) {
+  const sub = document.querySelector('#pause-panel .sub');
+  if (sub) sub.textContent = freeMouse
+    ? '已暂停（自由鼠标模式）。点击下方按钮继续作战。'
+    : '鼠标已解锁。点击下面的按钮重新锁定指针继续战斗。';
+}
+
+function enableFallbackLook() {
+  if (fallbackLook) { if (state !== 'playing') enterPlaying(); return; }
+  fallbackLook = true;
+  document.body.classList.add('fallback-look');
+  enterPlaying();
+  showToast('指针锁定不可用：已切换自由鼠标模式 · 移动鼠标转向 · 左键开火 · Esc 暂停');
+  toastTimer = 5;
+}
+
 function requestLock() {
   try {
     const p = renderer.domElement.requestPointerLock();
-    if (p && typeof p.catch === 'function') p.catch((err) => console.warn('[NEON RANGE] pointer lock failed:', err));
+    if (p && typeof p.catch === 'function') p.catch((err) => {
+      console.warn('[NEON RANGE] pointer lock failed:', err);
+      enableFallbackLook();
+    });
   } catch (err) {
     console.warn('[NEON RANGE] pointer lock error:', err);
+    enableFallbackLook();
+    return;
   }
+  const token = ++lockToken;
+  // 兜底：部分内嵌浏览器 requestPointerLock 既不 resolve 也不 reject，超时后自动降级
+  setTimeout(() => {
+    if (token === lockToken && document.pointerLockElement !== renderer.domElement) enableFallbackLook();
+  }, 450);
 }
+
+document.addEventListener('pointerlockerror', () => {
+  console.warn('[NEON RANGE] pointerlockerror');
+  enableFallbackLook();
+});
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   if (locked) {
-    state = 'playing';
-    showPanel(null);
-    $('hud').classList.remove('hidden');
-    last = performance.now();
-  } else if (state === 'playing') {
+    lockToken++;
+    fallbackLook = false;
+    document.body.classList.remove('fallback-look');
+    enterPlaying();
+  } else if (state === 'playing' && !fallbackLook) {
     state = 'paused';
     firing = false;
+    aiming = false;
+    setPauseSub(false);
     showPanel('pause');
   }
 });
 
-$('start-btn').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); resetGame(); requestLock(); });
-$('again-btn').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); resetGame(); requestLock(); });
-$('resume-btn').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); requestLock(); });
-$('restart-from-pause').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); resetGame(); requestLock(); });
+function startFromButton() {
+  if (fallbackLook) enterPlaying();
+  else requestLock();
+}
+
+$('start-btn').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); resetGame(); startFromButton(); });
+$('again-btn').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); resetGame(); startFromButton(); });
+$('resume-btn').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); startFromButton(); });
+$('restart-from-pause').addEventListener('click', () => { sfx.init(); sfx.setVolume(masterVol); resetGame(); startFromButton(); });
 
 /* ============================================================
  * 12. 每帧更新
