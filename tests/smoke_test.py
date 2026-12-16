@@ -340,13 +340,13 @@ def main():
         time.sleep(0.3)
         k0 = S(page)["kills"]
         page.evaluate("() => { const t = window.__neonRangeTest; t.spawnEnemyAt('scout', 0, 8); t.spawnEnemyAt('scout', 2.2, 8); }")
-        time.sleep(0.3)
+        time.sleep(0.2)
         page.evaluate("() => window.__neonRangeTest.switchWeapon('rail')")
-        time.sleep(0.25)
+        time.sleep(0.15)
         st_rail = S(page)
         rail_name = page.evaluate("() => document.querySelector('#weapon-name').textContent")
-        e0 = page.evaluate("() => window.__neonRangeTest.enemyInfo()[0]")
-        page.evaluate("([x,y,z]) => window.__neonRangeTest.aimShoot(x, y, z)", [e0["x"], e0["y"], e0["z"]])
+        # 同一页面调用内取当前敌机坐标并开火，避免跨请求间隔中目标横移脱靶
+        page.evaluate("() => { const t = window.__neonRangeTest; const e = t.enemyInfo()[0]; t.aimShoot(e.x, e.y, e.z); }")
         st_after = wait_for(page, lambda s: s["kills"] >= k0 + 2 and s["enemies"] == 0, 20)
         time.sleep(0.2)
         st_after = S(page)
