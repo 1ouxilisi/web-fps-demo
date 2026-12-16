@@ -81,6 +81,8 @@ class Sfx {
 
   shot() { if (!this.ctx) return; this._noise(0.15, 0.9, 'lowpass', 3200, 260); this._tone('triangle', 150, 45, 0.11, 0.5); }
   blast() { if (!this.ctx) return; this._noise(0.24, 1.0, 'lowpass', 1800, 120); this._tone('triangle', 92, 34, 0.17, 0.68); }
+  throwG() { if (!this.ctx) return; this._noise(0.14, 0.3, 'bandpass', 1500, 420); this._tone('sine', 720, 300, 0.09, 0.12); }
+  boom() { if (!this.ctx) return; this._noise(0.55, 1.0, 'lowpass', 950, 60); this._tone('sine', 74, 24, 0.5, 0.85); this._tone('triangle', 165, 32, 0.3, 0.42); }
   swap() { if (!this.ctx) return; this._noise(0.05, 0.28, 'highpass', 2100, 1100); this._tone('square', 430, 560, 0.05, 0.12); }
   hit()  { if (!this.ctx) return; this._tone('sine', 900, 1500, 0.07, 0.22); }
   kill() { if (!this.ctx) return; this._tone('sawtooth', 520, 70, 0.3, 0.26); this._noise(0.32, 0.55, 'bandpass', 1200, 200); }
@@ -611,6 +613,82 @@ function explode(pos, colorHex, count = 16) {
 }
 
 /* ============================================================
+ * 6b. 战术手雷（G 键）：抛物线 + 地面/掩体碰撞 + 引信 + 范围伤害
+ * ============================================================ */
+const GRENADE = { radius: 5.0, core: 1.8, maxDmg: 180, minDmg: 50, fuse: 1.6, cooldown: 5.0, gravity: 14 };
+const grenades = [];
+const blastWaves = [];
+const grenadeCoreGeo = new THREE.SphereGeometry(0.115, 12, 10);
+const grenadeBandGeo = new THREE.TorusGeometry(0.15, 0.028, 8, 18);
+const blastGeo = new THREE.SphereGeometry(1, 18, 12);
+let grenadeCd = 0;   // 手雷冷却剩余（秒），0 表示可用
+
+function spawnGrenade(pos, vel, fuse) {
+  const grp = new THREE.Group();
+  const coreMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, emissive: 0xff7a1a, emissiveIntensity: 1.2, roughness: 0.35, metalness: 0.6 });
+  const core = new THREE.Mesh(grenadeCoreGeo, coreMat);
+  const band = new THREE.Mesh(grenadeBandGeo, new THREE.MeshBasicMaterial({ color: 0xffb347 }));
+  band.rotation.x = Math.PI / 2;
+  grp.add(core); grp.add(band);
+  grp.position.copy(pos);
+  scene.add(grp);
+  const g = { obj: grp, core, coreMat, bandMat: band.material, vel: vel.clone(), fuse, maxFuse: fuse };
+  grenades.push(g);
+  return g;
+}
+
+function spawnBlastWave(pos) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffa53a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+  const m = new THREE.Mesh(blastGeo, mat);
+  m.position.copy(pos);
+  scene.add(m);
+  blastWaves.push({ mesh: m, mat, life: 0.38, max: 0.38 });
+}
+
+function explodeGrenade(g) {
+  const pos = g.obj.position.clone();
+  pos.y = Math.max(0.45, pos.y);
+  scene.remove(g.obj);
+  g.coreMat.dispose(); g.bandMat.dispose();
+  explode(pos, 0xffb347, 30);
+  explode(pos, 0xff6b35, 14);
+  spawnShock(pos, 0xffa53a);
+  spawnBlastWave(pos);
+  sfx.boom();
+  // 范围伤害：核心半径内满伤 180，向外线性衰减到半径边缘 50
+  for (const e of enemies.slice()) {
+    if (e.dead) continue;
+    const d = Math.hypot(e.obj.position.x - pos.x, e.obj.position.y - pos.y, e.obj.position.z - pos.z);
+    if (d <= GRENADE.radius) {
+      const k = clamp(1 - (d - GRENADE.core) / (GRENADE.radius - GRENADE.core), 0, 1);
+      const dmg = Math.round(GRENADE.minDmg + (GRENADE.maxDmg - GRENADE.minDmg) * k);
+      e.hp -= dmg;
+      e.flash = 0.12;
+      if (e.hp <= 0) killEnemy(e);
+    }
+  }
+  // 距离越近震屏越强
+  const pd = Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z);
+  const sh = clamp(1 - pd / 14, 0, 1) * 0.09;
+  if (sh > 0.01) shake = Math.min(0.12, shake + sh);
+}
+
+function throwGrenade() {
+  if (state !== 'playing') return false;
+  if (grenadeCd > 0) { sfx.empty(); showToast(`手雷冷却中 ${grenadeCd.toFixed(1)}s`); return false; }
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const start = new THREE.Vector3(player.pos.x, 1.55 + jumpY, player.pos.z).addScaledVector(dir, 0.55);
+  const vel = dir.clone().multiplyScalar(13.5); vel.y += 4.2;
+  spawnGrenade(start, vel, GRENADE.fuse);
+  grenadeCd = GRENADE.cooldown;
+  sfx.throwG();
+  showToast('投出战术手雷');
+  updateHud();
+  return true;
+}
+
+/* ============================================================
  * 7. 玩家状态与输入
  * ============================================================ */
 const player = { pos: new THREE.Vector3(0, 0, 14), hp: 100, maxHp: 100, radius: 0.42 };
@@ -656,12 +734,13 @@ try { bestScore = parseInt(localStorage.getItem('neon_best') || '0', 10) || 0; }
 const keys = Object.create(null);
 
 window.addEventListener('keydown', (e) => {
-  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyG', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyR' && state === 'playing') reload();
   if (state === 'playing' && e.code === 'Digit1') switchWeapon('rifle');
   if (state === 'playing' && e.code === 'Digit2') switchWeapon('shotgun');
   if (state === 'playing' && e.code === 'KeyQ') switchWeapon(curWeapon === 'rifle' ? 'shotgun' : 'rifle');
+  if (state === 'playing' && e.code === 'KeyG') throwGrenade();
   if (e.code === 'Escape' && state === 'playing' && fallbackLook) {
     state = 'paused'; firing = false; aiming = false; setPauseSub(true); showPanel('pause');
   }
@@ -929,6 +1008,10 @@ function updateHud() {
   $('ammo-hint').textContent = reloading ? '换弹中…' : 'R 换弹 · 1/2 切枪';
   $('ammo-box').classList.toggle('reloading', reloading);
   $('ammo-box').classList.toggle('low-ammo', ammo <= def.lowAmmo && !reloading);
+  const gCooling = grenadeCd > 0;
+  $('grenade-box').classList.toggle('cooling', gCooling);
+  $('grenade-state').textContent = gCooling ? `冷却 ${grenadeCd.toFixed(1)}s` : '就绪';
+  $('grenade-fill').style.width = Math.round((1 - clamp(grenadeCd / GRENADE.cooldown, 0, 1)) * 100) + '%';
   $('reload-fill').style.width = reloading ? Math.round(clamp(1 - (reloadEnd - time) / def.reload, 0, 1) * 100) + '%' : '0%';
 
   // 首领血条（场上存在存活 overlord 时显示）
@@ -970,6 +1053,11 @@ function resetGame() {
   pickups.length = 0;
   for (const sk of shocks) { scene.remove(sk.mesh); sk.mat.dispose(); }
   shocks.length = 0;
+  for (const g of grenades) { scene.remove(g.obj); g.coreMat.dispose(); g.bandMat.dispose(); }
+  grenades.length = 0;
+  for (const bw of blastWaves) { scene.remove(bw.mesh); bw.mat.dispose(); }
+  blastWaves.length = 0;
+  grenadeCd = 0;
 
   player.pos.set(0, 0, 14);
   player.hp = player.maxHp;
@@ -1084,6 +1172,7 @@ function blocked(x, z) {
 
 function update(dt) {
   time += dt;
+  if (grenadeCd > 0) grenadeCd = Math.max(0, grenadeCd - dt);
 
   /* --- 波次 --- */
   if (waveState === 'intermission' && time >= nextWaveAt) startWave(wave + 1);
@@ -1231,6 +1320,47 @@ function update(dt) {
     }
   }
 
+  /* --- 战术手雷 --- */
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const g = grenades[i];
+    g.fuse -= dt;
+    g.vel.y -= GRENADE.gravity * dt;
+    g.obj.position.addScaledVector(g.vel, dt);
+    // 地面弹跳
+    if (g.obj.position.y <= 0.12) {
+      g.obj.position.y = 0.12;
+      if (g.vel.y < -1.2) { g.vel.y *= -0.42; g.vel.x *= 0.62; g.vel.z *= 0.62; sfx.step(); }
+      else g.vel.set(0, 0, 0);
+    }
+    // 场地边界反弹
+    const glim = 19.2;
+    if (Math.abs(g.obj.position.x) > glim) { g.obj.position.x = Math.sign(g.obj.position.x) * glim; g.vel.x *= -0.5; }
+    if (Math.abs(g.obj.position.z) > glim) { g.obj.position.z = Math.sign(g.obj.position.z) * glim; g.vel.z *= -0.5; }
+    // 滚动 / 引信频闪
+    g.obj.rotation.x += g.vel.z * dt * 5;
+    g.obj.rotation.z -= g.vel.x * dt * 5;
+    g.coreMat.emissiveIntensity = 0.9 + Math.abs(Math.sin(time * (10 + (1 - clamp(g.fuse / g.maxFuse, 0, 1)) * 26))) * 1.6;
+    // 撞到掩体/箱子立即起爆
+    let hitObs = false;
+    for (const b of obstacles) {
+      if (g.obj.position.x > b.min.x - 0.12 && g.obj.position.x < b.max.x + 0.12 && g.obj.position.z > b.min.z - 0.12 && g.obj.position.z < b.max.z + 0.12 && g.obj.position.y < b.max.y + 0.12) { hitObs = true; break; }
+    }
+    if (g.fuse <= 0 || hitObs) {
+      explodeGrenade(g);
+      grenades.splice(i, 1);
+    }
+  }
+
+  /* --- 爆炸冲击波球 --- */
+  for (let i = blastWaves.length - 1; i >= 0; i--) {
+    const bw = blastWaves[i];
+    bw.life -= dt;
+    const k = 1 - bw.life / bw.max;
+    bw.mesh.scale.setScalar(0.3 + k * 4.7);
+    bw.mat.opacity = Math.max(0, (1 - k) * 0.6);
+    if (bw.life <= 0) { scene.remove(bw.mesh); bw.mat.dispose(); blastWaves.splice(i, 1); }
+  }
+
   /* --- 击杀冲击波环 --- */
   for (let i = shocks.length - 1; i >= 0; i--) {
     const sk = shocks[i];
@@ -1324,7 +1454,8 @@ window.__neonRangeTest = {
   state() {
     return { state, wave, waveState, score, kills, shots, hits, hp: player.hp, ammo, enemies: enemies.length, projectiles: projectiles.length,
       x: player.pos.x, z: player.pos.z, combo, pickups: pickups.length, jumpY: +jumpY.toFixed(2), ads: +adsLerp.toFixed(2), fov: Math.round(camera.fov), reloading,
-      weapon: curWeapon, rifleAmmo: curWeapon === 'rifle' ? ammo : ammoBy.rifle, shotgunAmmo: curWeapon === 'shotgun' ? ammo : ammoBy.shotgun };
+      weapon: curWeapon, rifleAmmo: curWeapon === 'rifle' ? ammo : ammoBy.rifle, shotgunAmmo: curWeapon === 'shotgun' ? ammo : ammoBy.shotgun,
+      grenadeCd: +grenadeCd.toFixed(2), grenades: grenades.length };
   },
   teleport(x, z) { player.pos.set(x, 0, z); },
   setView(y, p) { yaw = y; pitch = p; },
@@ -1341,4 +1472,6 @@ window.__neonRangeTest = {
   dropPickup() { spawnPickup(new THREE.Vector3(player.pos.x, 0, player.pos.z)); },
   reload() { reload(); },
   switchWeapon(w) { switchWeapon(w); },
+  throwGrenade() { return throwGrenade(); },
+  grenadeAt(x, z, fuse) { return spawnGrenade(new THREE.Vector3(x, 0.12, z), new THREE.Vector3(0, 0, 0), fuse); },
 };

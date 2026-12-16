@@ -255,8 +255,33 @@ def main():
               ok_countdown_show and nxt_hidden_after and boss_ok and dd_ok and dd_hidden,
               f"countdown {nxt['text']}→hidden={nxt_hidden_after}; boss {b0['text']}→{b1['text']}({b1['width']})→hidden={b_hidden}; dmg {dd['tf']} show={dd['show']}→hidden={dd_hidden}")
 
-        # 15. 控制台零报错
-        check("15 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+        # 15. R7 战术手雷：就绪/冷却/HUD、抛物线投掷、引信爆炸范围伤害
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        st0 = S(page)
+        hud_ready = page.evaluate("() => ({ state: document.querySelector('#grenade-state').textContent, cooling: document.querySelector('#grenade-box').classList.contains('cooling') })")
+        wait_for(page, lambda s: s["enemies"] == 3, 40)
+        thrown = page.evaluate("() => window.__neonRangeTest.throwGrenade()")
+        time.sleep(0.2)
+        st1 = S(page)
+        thrown2 = page.evaluate("() => window.__neonRangeTest.throwGrenade()")
+        time.sleep(0.2)
+        st2 = S(page)
+        hud_cool = page.evaluate("() => ({ state: document.querySelector('#grenade-state').textContent, cooling: document.querySelector('#grenade-box').classList.contains('cooling'), fill: document.querySelector('#grenade-fill').style.width, toast: document.querySelector('#toast').textContent })")
+        info = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        e0 = info[0]
+        k0 = S(page)["kills"]
+        page.evaluate("([x,z]) => window.__neonRangeTest.grenadeAt(x, z, 0.2)", [e0["x"], e0["z"]])
+        st3 = wait_for(page, lambda s: s["kills"] >= k0 + 1 and s["grenades"] == 0, 60)
+        ok_g = (st0["grenadeCd"] == 0 and (not hud_ready["cooling"]) and hud_ready["state"] == "就绪"
+                and thrown is True and st1["grenades"] == 1 and st1["grenadeCd"] > 4.0
+                and thrown2 is False and st2["grenades"] == 1
+                and hud_cool["cooling"] and "冷却" in hud_cool["state"] and "冷却" in hud_cool["toast"]
+                and st3["kills"] >= k0 + 1 and st3["enemies"] < 3)
+        check("15 战术手雷：就绪/投掷后冷却≥4s 且 HUD 显示冷却、冷却中二次投掷被拒、引信爆炸范围伤害击杀敌机",
+              ok_g, f"ready={hud_ready['state']} thrown={thrown} cd={st1['grenadeCd']} again={thrown2} hud={hud_cool['state']} fill={hud_cool['fill']} kills {k0}→{st3['kills']} enemies={st3['enemies']}")
+
+        # 16. 控制台零报错
+        check("16 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
 
         browser.close()
 
