@@ -1,10 +1,10 @@
 # 自动化冒烟测试记录
 
 - 日期：2026-12-16
-- 版本：完整版 v2（三种敌人 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分）
+- 版本：完整版 v3.1（三敌种 + 首领波 overlord / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
 - 环境：Linux VM · Python Playwright · Chromium headless（SwiftShader 软件渲染，约 20–36 FPS）
 - 窗口：1280 × 800；服务：`python3 -m http.server 8123`（仓库根目录）
-- 结果：**12 项全部通过，控制台零报错**
+- 结果：**13 项全部通过，控制台零报错**
 
 ## 测试步骤与结果
 
@@ -20,8 +20,9 @@
 | 8 | 一波 3 杀 `killAll()` | 连击计分 100+200+300 = 600，kills=3 | ✅ `score=600, kills=3, combo=3` |
 | 9 | `startWaveNow(3)` | 1 heavy + 1 gunner + 3 scout；HP 165 / 79 / 40 | ✅ 类型与血量完全一致 |
 | 10 | 等待敌人开火 | 出现敌方弹丸或玩家掉血 | ✅ `projectiles=2, hp=87`（被命中 13 伤，与 heavy/scout 的 dmg 一致） |
-| 11 | hurt(9999) 结算 | state=over、结算面板显示、最高分写 localStorage 并更新菜单显示 | ✅ `over-sub='你在第 3 波倒下了。 新纪录！'`、`neon_best=600`、`#best-score=600` |
-| 12 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
+| 11 | 进入第 5 波 | 1 overlord（HP 600×1.2=720）+ 2 gunner + 4 scout，共 7 架 | ✅ `['gunner','gunner','overlord','scout','scout','scout','scout']`，overlord maxHp=720 |
+| 12 | hurt(9999) 结算 | state=over、结算面板显示、最高分写 localStorage 并更新菜单显示 | ✅ `over-sub='你在第 3 波倒下了。 新纪录！'`、`neon_best=600`、`#best-score=600` |
+| 13 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
 
 > 说明：SwiftShader 软件渲染下帧率低，`dt` 被钳制在 50 ms，游戏内时间比墙钟慢，所以等待类断言全部用轮询 `state()` 的游戏内状态，而非固定 sleep。
 
@@ -77,4 +78,5 @@ with sync_playwright() as p:
 
 - `docs/screenshot-menu.png`：菜单（8 项操作、灵敏度/音量滑块、历史最高分）
 - `docs/screenshot-combat.png`：第 3 波战斗（scout 准星对准、重装机/炮机可见、枪模与右手前臂）
-- `docs/screenshot-ads.png`：右键开镜态（FOV 56°、准星收起、机械准星对准敌人）
+- `docs/screenshot-ads.png`：右键开镜态（FOV 56°、准星收起、全息环对准敌人）
+- `docs/screenshot-boss.png`：第 5 波首领来袭（overlord 金环 1.9 倍体型、横幅「第 5 波 · 敌人 × 7 · 首领来袭」）

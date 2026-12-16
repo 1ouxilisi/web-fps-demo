@@ -418,6 +418,16 @@ const enemies = [];
 const projectiles = [];
 const tracers = [];
 const fx = [];
+const shocks = [];
+const shockGeo = new THREE.RingGeometry(0.5, 0.62, 36);
+function spawnShock(pos, color) {
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const m = new THREE.Mesh(shockGeo, mat);
+  m.position.copy(pos);
+  m.lookAt(camera.position);
+  scene.add(m);
+  shocks.push({ mesh: m, mat, life: 0.45, max: 0.45 });
+}
 
 const projGeo = new THREE.SphereGeometry(0.13, 10, 8);
 const projMat = new THREE.MeshBasicMaterial({ color: 0xff8a4c });
@@ -428,6 +438,7 @@ const ENEMY_TYPES = {
   scout:  { hp: 36,  speed: 2.0,  ring: 0x22d3ee, core: 0x312e81, eye: 0xff5577, dmg: 7,  fireMin: 1.4, fireMax: 2.4, scale: 0.85, score: 100, projScale: 1.0 },
   gunner: { hp: 72,  speed: 1.45, ring: 0xf59e0b, core: 0x78350f, eye: 0xfde047, dmg: 9,  fireMin: 1.0, fireMax: 1.8, scale: 1.0,  score: 150, projScale: 1.1 },
   heavy:  { hp: 150, speed: 0.9,  ring: 0xa855f7, core: 0x4a044e, eye: 0xfb7185, dmg: 13, fireMin: 1.6, fireMax: 2.4, scale: 1.35, score: 250, projScale: 1.5 },
+  overlord: { hp: 600, speed: 0.7, ring: 0xfacc15, core: 0x4c0519, eye: 0xffffff, dmg: 16, fireMin: 2.0, fireMax: 2.8, scale: 1.9, score: 800, projScale: 1.8 },  // 第 5/10/15… 波首领
 };
 
 function spawnEnemy(typeKey, waveNo) {
@@ -487,11 +498,12 @@ function spawnEnemy(typeKey, waveNo) {
 function enemyShoot(e) {
   const from = e.obj.position.clone();
   const base = new THREE.Vector3(player.pos.x, 1.55, player.pos.z).sub(from).normalize();
-  const count = e.type === 'heavy' ? 3 : 1;   // 重装机一次三连发扇形
+  const count = e.type === 'overlord' ? 5 : (e.type === 'heavy' ? 3 : 1);   // 重装三连发 / 首领五连发扇形
+  const spread = e.type === 'overlord' ? 0.11 : 0.085;
   for (let k = 0; k < count; k++) {
     const dir = base.clone();
     if (count > 1) {
-      const ang = (k - 1) * 0.085;
+      const ang = (k - (count - 1) / 2) * spread;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const nx = dir.x * ca - dir.z * sa;
       const nz = dir.x * sa + dir.z * ca;
@@ -523,6 +535,7 @@ function killEnemy(e) {
   e.dead = true;
   scene.remove(e.obj);
   explode(e.obj.position, 0xffb347, 18);
+  spawnShock(e.obj.position, ENEMY_TYPES[e.type].ring);
 
   /* 连击：3.2 秒内连续击杀，分数 ×2 / ×3 / ×4（封顶 ×4） */
   if (combo > 0 && time <= comboT) combo += 1; else combo = 1;
@@ -738,8 +751,9 @@ function addTracer(a, b) {
 function waveComposition(n) {
   const count = Math.min(2 + n, 9);
   const list = [];
-  for (let i = 0; i < count; i++) {
-    if (i === 0 && n >= 3) list.push('heavy');
+  if (n % 5 === 0) list.push('overlord');          // 每 5 波出现 1 架首领
+  for (let i = 0; list.length < count; i++) {
+    if (i === 0 && n >= 3 && n % 5 !== 0) list.push('heavy');
     else if (n >= 2 && i % 3 === 2) list.push('gunner');
     else list.push('scout');
   }
@@ -752,7 +766,8 @@ function startWave(n) {
   const comp = waveComposition(n);
   for (const t of comp) spawnEnemy(t, n);
   sfx.waveStart();
-  showBanner(`第 ${n} 波 · 敌人 × ${comp.length}`);
+  const boss = n % 5 === 0 ? ' · 首领来袭' : '';
+  showBanner(`第 ${n} 波 · 敌人 × ${comp.length}${boss}`);
 }
 
 function hurt(n) {
@@ -845,6 +860,8 @@ function resetGame() {
   fx.length = 0;
   for (const pk of pickups) scene.remove(pk.mesh);
   pickups.length = 0;
+  for (const sk of shocks) { scene.remove(sk.mesh); sk.mat.dispose(); }
+  shocks.length = 0;
 
   player.pos.set(0, 0, 14);
   player.hp = player.maxHp;
@@ -1056,6 +1073,16 @@ function update(dt) {
       scene.remove(pk.mesh);
       pickups.splice(i, 1);
     }
+  }
+
+  /* --- 击杀冲击波环 --- */
+  for (let i = shocks.length - 1; i >= 0; i--) {
+    const sk = shocks[i];
+    sk.life -= dt;
+    const k = 1 - sk.life / sk.max;
+    sk.mesh.scale.setScalar(1 + k * 4.6);
+    sk.mat.opacity = Math.max(0, (1 - k) * 0.85);
+    if (sk.life <= 0) { scene.remove(sk.mesh); sk.mat.dispose(); shocks.splice(i, 1); }
   }
 
   /* --- 粒子 --- */
