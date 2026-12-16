@@ -12,6 +12,7 @@
 | R4 | 诊断「缺首领、缺击杀特效、缺后期」→ 完成度补强 | v3.1：第 5/10/15… 波首领 overlord（5 连发）/ 击杀冲击波环 / 画面滤镜 | `783403a` |
 | R5 | 诊断「只有一把武器，中后期缺战术变化」→ 双武器系统 | v3.2：泵动霰弹枪（6 发 / 8 弹丸 / 13 伤每丸）+ 1/2/Q 切枪 + 独立弹药 + 独立枪模与音效；14 项测试脚本入库 | `a10caac` |
 | R6 | 诊断「缺少 Boss 血条、受击来向、波间节奏提示」→ 战斗 HUD 补全 | v3.3：首领血条（实时刷新/清场隐藏）+ 受击方向红弧（按相机 yaw 计算，0.9s 淡出）+ 波间倒计时；测试 15 项 | `4146025` |
+| R7 | 诊断「群怪只能靠枪打，缺范围战术手段」→ 战术手雷 | v3.4：G 键抛物线手雷（弹跳/掩体碰撞/1.6s 引信频闪）+ 5m 范围伤害 180→50 衰减 + 冲击波球 + 5s 冷却与 HUD；测试 16 项 | `6312fd4` |
 
 ---
 
@@ -146,15 +147,39 @@
 
 ---
 
+## R7 · 战术手雷：抛物线投掷、引信范围伤害、爆炸冲击波与冷却 HUD
+
+**问题诊断（对照 3A FPS 的战术深度）**
+1. 面对成群敌机（第 5 波 7 架、后续最多 9 架）只有枪械点杀，没有清群手段，玩法维度单一；
+2. 缺少可投掷的次级武器，也没有爆炸物特有的抛物线、弹跳、引信节奏与范围伤害反馈。
+
+**下达给模型的 Prompt（R7 原文）**
+```text
+给 NEON RANGE 增加战术手雷（G 键），纯代码几何体+Web Audio 合成，不引入外部素材：
+1) 手雷实体：SphereGeometry(0.115) 深色核心（emissive 橙 0xff7a1a）+ TorusGeometry(0.15,0.028) 橙色环；组内加入场景。常数 GRENADE={radius:5, core:1.8, maxDmg:180, minDmg:50, fuse:1.6, cooldown:5, gravity:14}。
+2) 投掷 throwGrenade()：仅 state==='playing'；冷却中 toast「手雷冷却中 x.xs」+空仓音并返回 false；否则取 camera 朝向 dir，起点 = (player.x, 1.55+jumpY, player.z)+dir*0.55，初速 = dir*13.5 且 vel.y+=4.2，引信 1.6s；grenadeCd=5；sfx.throwG()；toast「投出战术手雷」；返回 true。
+3) 每帧更新：vel.y -= 14*dt，位置 += vel*dt；y<=0.12 落地反弹（vy<-1.2 时 vy*=-0.42、vx/vz*=0.62 并 sfx.step()，否则静止）；场地 ±19.2 边界反弹；x/z 按速度滚动；核心 emissiveIntensity 随剩余引信加快频闪；落入 any obstacle 的 AABB 内或引信<=0 立即起爆。
+4) 爆炸 explodeGrenade()：移除并 dispose 材质；30+14 个橙/橘色粒子、spawnShock、半透明加色 SphereGeometry(1) 冲击波球 0.38s 从 0.3 放大到 5.0 并透明淡出、sfx.boom()（低频噪声+双音）；对 5m 内每个存活敌人按 dist(core=1.8 内满伤 180 → radius=5 边缘 50 线性衰减) 扣血、flash=0.12，hp<=0 调 killEnemy()（连击/分数照常）；按与玩家距离（14m 内线性）叠加 shake。
+5) 冷却每帧递减至 0；resetGame 清理 grenades/blastWaves 并置 grenadeCd=0；HUD 右上 #grenade-box「G 手雷 / #grenade-state 就绪|冷却 x.xs / #grenade-fill 进度条」，菜单操作表加 G；keydown 加 KeyG 触发挥手雷；音频新增 throwG()/boom()；测试接口加 state().grenadeCd/grenades、throwGrenade()、grenadeAt(x,z,fuse)。
+6) 测试脚本新增第 15 项：重开后 HUD「就绪」→ throwGrenade() 返回 true、场上 1 枚、冷却≥4s、HUD 显示冷却且二次投掷被拒 → 在首架敌机坐标 grenadeAt(x,z,0.2) → 引信爆炸击杀≥1 架且敌机<3；全量 16 项 PASS、零报错；截 docs/screenshot-grenade.png。
+```
+
+**模型产出**：`Sfx.throwG()/boom()`；`GRENADE` 常数、`grenades`/`blastWaves` 数组、`spawnGrenade()/spawnBlastWave()/explodeGrenade()/throwGrenade()`；update 中手雷物理与冲击波球更新；`grenadeCd` 冷却与 HUD（`#grenade-box/#grenade-state/#grenade-fill`）；菜单操作表；测试钩子 `throwGrenade()/grenadeAt()`；`tests/smoke_test.py` 扩至 16 项。
+
+**验证结果**：`tests/smoke_test.py` **16/16 PASS**（HUD 就绪→冷却 4.95s→二次投掷被拒→0.2s 引信贴脸爆炸击杀 1 架、敌机 3→2）、控制台零报错；截图 `docs/screenshot-grenade.png`（爆炸冲击波球 + 右下手雷冷却 3.2s）。**提交 `6312fd4`**。
+
+---
+
 ## 轨迹可核验方式
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
 git show --stat 783403a     # R4 改了什么
 git show --stat a10caac     # R5 改了什么
 git show --stat 4146025     # R6 改了什么
+git show --stat 6312fd4     # R7 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。
