@@ -1,73 +1,80 @@
 # 自动化冒烟测试记录
 
 - 日期：2026-12-16
+- 版本：完整版 v2（三种敌人 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分）
 - 环境：Linux VM · Python Playwright · Chromium headless（SwiftShader 软件渲染，约 20–36 FPS）
-- 窗口：1440 × 810；服务：`python3 -m http.server 8123`（仓库根目录）
-- 脚本：见下方「复现脚本」
+- 窗口：1280 × 800；服务：`python3 -m http.server 8123`（仓库根目录）
+- 结果：**12 项全部通过，控制台零报错**
 
-## 测试步骤与结果（最后一轮，修复弹丸隧穿后）
+## 测试步骤与结果
 
-| 步骤 | 预期 | 实测 |
-| --- | --- | --- |
-| 打开 index.html | 菜单面板显示，控制台无报错 | ✅ `state='menu'` wave 0 hp 100 ammo 30 |
-| `startWithoutPointerLock()` 后轮询 | 1.2s 游戏时间后开第 1 波：3 个敌人 | ✅ `wave=1, waveState='combat', enemies=3`（eHP 48） |
-| 瞄准敌人 1 连续开火 | shots 递增，命中 hits 递增，2 发击杀 | ✅ shots 1→2 时 hits 1→2，kills 0→1，score 100，ammo 30→28 |
-| 继续瞄准射击 | 继续命中/击杀 | ✅ shots 3→4 时 hits 3→4，kills 1→2，score 200 |
-| `killAll()` | 清场 → intermission，score 300 kills 3 | ✅ `waveState='intermission', enemies=0, kills=3, score=300` |
-| 等待 2.6s 游戏时间 | 自动开第 2 波，敌人 4 | ✅（首轮测试已验证：下一波敌人数量 +1） |
-| `hurt(150)` | HP 归零 → 结算面板 | ✅（首轮测试：`state='over', hp=0`，final-score / kills / acc / wave 正常填充） |
-| 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
+| # | 步骤 | 预期 | 实测 |
+| --- | --- | --- | --- |
+| 1 | 打开 index.html | 新增 DOM（灵敏度/音量滑块、最高分、toast、COMBO）存在 | ✅ 全部存在 |
+| 2 | 拖动灵敏度→2.0、音量→30 | 写入 localStorage 并更新显示 | ✅ `neon_sens=2`、`neon_vol=0.3`、显示 2.0；随后恢复（测试时音量置 0 静音） |
+| 3 | 第 1 波刷新 | 3 架 scout，HP 36 | ✅ `enemies=3`，全部 `type=scout, maxHp=36` |
+| 4 | 右键开镜 `setAds(true)` → 松开 | ads→1，FOV 76→56，准星加 `ads` 类；松开恢复 76 | ✅ `ads=1, fov=56`，`#crosshair.ads`=true；关闭后 `ads=0, fov=76` |
+| 5 | 按 Space 跳跃 | 离地后回落落地 | ✅ 峰值 `jumpY=0.84`，随后回到 0 |
+| 6 | 开一枪 + 换弹 | ammo 30→29；reloading=true → 约 1.25s（游戏时间）后回满 30 | ✅ 通过 |
+| 7 | hurt(30) → dropPickup | HP 70；靠近自动拾取 +25 HP 且掉落物清空 | ✅ HP 70 → 95，pickups=0 |
+| 8 | 一波 3 杀 `killAll()` | 连击计分 100+200+300 = 600，kills=3 | ✅ `score=600, kills=3, combo=3` |
+| 9 | `startWaveNow(3)` | 1 heavy + 1 gunner + 3 scout；HP 165 / 79 / 40 | ✅ 类型与血量完全一致 |
+| 10 | 等待敌人开火 | 出现敌方弹丸或玩家掉血 | ✅ `projectiles=2, hp=87`（被命中 13 伤，与 heavy/scout 的 dmg 一致） |
+| 11 | hurt(9999) 结算 | state=over、结算面板显示、最高分写 localStorage 并更新菜单显示 | ✅ `over-sub='你在第 3 波倒下了。 新纪录！'`、`neon_best=600`、`#best-score=600` |
+| 12 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
 
-> 说明：SwiftShader 软件渲染下帧率低，`dt` 被钳制在 50 ms，游戏内时间比墙钟慢约 3 倍，所以「等待下一波」按游戏内时间确认，而非墙钟。
+> 说明：SwiftShader 软件渲染下帧率低，`dt` 被钳制在 50 ms，游戏内时间比墙钟慢，所以等待类断言全部用轮询 `state()` 的游戏内状态，而非固定 sleep。
 
 ## 复现脚本（节选）
 
 ```python
 from playwright.sync_api import sync_playwright
 
+CHROME = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome"
+ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+
 with sync_playwright() as p:
-    b = p.chromium.launch(headless=True, args=[
-        "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
-    page = b.new_page(viewport={"width": 1440, "height": 810})
+    b = p.chromium.launch(executable_path=CHROME, headless=True, args=ARGS)
+    page = b.new_page(viewport={"width": 1280, "height": 800})
     errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto("http://localhost:8123/index.html")
-    page.wait_for_timeout(1000)
-    page.evaluate("window.__neonRangeTest.startWithoutPointerLock()")
+    page.goto("http://127.0.0.1:8123/index.html", wait_until="load")
+    page.wait_for_function("() => !!window.__neonRangeTest")
+    page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
 
-    # 等第 1 波敌人刷出
-    for _ in range(80):
-        page.wait_for_timeout(500)
-        st = page.evaluate("window.__neonRangeTest.state()")
-        if st["enemies"] > 0: break
+    # 等第 1 波
+    while True:
+        st = page.evaluate("() => window.__neonRangeTest.state()")
+        if st["enemies"] == 3: break
+        page.wait_for_timeout(200)
 
-    # 瞄准射击
-    for _ in range(6):
-        info = page.evaluate("window.__neonRangeTest.enemyInfo()")
-        if not info: break
-        e = info[0]
-        page.evaluate(f"window.__neonRangeTest.aimAt({e['x']},{e['y']},{e['z']})")
-        page.wait_for_timeout(120)
-        page.evaluate("window.__neonRangeTest.shoot()")
-        page.wait_for_timeout(350)
+    page.evaluate("() => window.__neonRangeTest.setAds(true)")
+    page.wait_for_function("() => window.__neonRangeTest.state().ads >= 0.98")
+    assert page.evaluate("() => window.__neonRangeTest.state().fov") in (56, 57)
 
-    page.evaluate("window.__neonRangeTest.killAll()")
-    page.wait_for_timeout(700)
-    print(page.evaluate("window.__neonRangeTest.state()"))
+    page.evaluate("() => window.__neonRangeTest.press('Space', true)")
+    page.wait_for_function("() => window.__neonRangeTest.state().jumpY > 0.4", timeout=10000)
+    page.evaluate("() => window.__neonRangeTest.press('Space', false)")
+
+    page.evaluate("() => window.__neonRangeTest.hurt(30)")
+    page.evaluate("() => window.__neonRangeTest.dropPickup()")
+    page.wait_for_function("() => window.__neonRangeTest.state().hp >= 94")
+
+    page.evaluate("() => window.__neonRangeTest.killAll()")
+    assert page.evaluate("() => window.__neonRangeTest.state().score") == 600
     print("errors:", errors)
     b.close()
 ```
 
-## 修复前发现的问题
+## 已修复缺陷回顾（v1 发现 → v2 沿用）
 
-- 现象：SwiftShader 低帧率下，敌方能量弹偶尔从玩家身上穿过但不扣血。
-- 原因：用「新位置–玩家」距离 < 0.55 m 做离散判定，而 12.5 m/s × 50 ms = 0.625 m/帧 > 0.55 m，可整帧跨过判定区。
-- 修复：`main.js` 中每颗弹丸保存 `prev`，改用 `distPointToSegment(玩家躯干中心, prev, 当前位置) < 0.6` 的扫掠检测（同时消除高度条件漏判）。
-- 回归：上述攻击/击杀/波次/结算全链路重跑通过。
+- **低帧率弹丸隧穿**：原判定「新位置–玩家」距离 < 0.55 m，而 12.5 m/s × 50 ms = 0.625 m/帧 > 0.55 m，可整帧跨过判定区。
+  修复：每颗弹丸保存 `prev`，改用 `distPointToSegment(玩家躯干中心, prev, 当前位置) < 0.6` 的扫掠检测；v2 中每颗弹丸还带上各自的 `dmg`。
+- **favicon 404**：改为内联 SVG data URI，控制台零报错。
 
-## 修复前一次运行的伤害链路记录（同一代码路径）
+## 截图
 
-```
-state after hurt(150): state='over', hp=0  → 结算面板显示
-某次运行中敌方投射物命中：hp 100 → 92 （伤害 7+min(wave,6)=8）
-```
+- `docs/screenshot-menu.png`：菜单（8 项操作、灵敏度/音量滑块、历史最高分）
+- `docs/screenshot-combat.png`：第 3 波战斗（scout 准星对准、重装机/炮机可见、枪模与右手前臂）
+- `docs/screenshot-ads.png`：右键开镜态（FOV 56°、准星收起、机械准星对准敌人）

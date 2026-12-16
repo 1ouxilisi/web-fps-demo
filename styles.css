@@ -63,6 +63,9 @@ html, body {
 .ch-line.b { width: 2px; height: 10px; left: -1px; top: 10px; }
 .ch-line.l { width: 10px; height: 2px; left: -20px; top: -1px; }
 .ch-line.r { width: 10px; height: 2px; left: 10px; top: -1px; }
+.ch-line { transition: opacity 0.12s linear; }
+#crosshair.ads .ch-line { opacity: 0; }
+#crosshair.ads .ch-dot { width: 3px; height: 3px; left: -1.5px; top: -1.5px; opacity: 0.85; }
 
 /* hit marker */
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
@@ -105,6 +108,17 @@ html, body {
   opacity: 0; transition: opacity 0.35s ease;
 }
 #wave-banner.show { opacity: 1; }
+
+/* toast（连击 / 拾取提示） */
+#toast {
+  position: absolute; left: 50%; top: 60%; transform: translateX(-50%);
+  padding: 5px 18px; border-radius: 8px; white-space: nowrap;
+  background: rgba(4, 16, 24, 0.72); border: 1px solid rgba(34, 211, 238, 0.4);
+  color: #eafcff; font-size: 20px; letter-spacing: 0.08em;
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.8);
+  opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
+}
+#toast.show { opacity: 1; }
 
 /* damage vignette */
 #damage-vignette {
@@ -193,6 +207,17 @@ html, body {
   font-size: 15px; letter-spacing: 0.12em;
 }
 
+.settings {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px;
+  margin: 14px auto 0; padding: 10px 16px; max-width: 500px;
+  border: 1px dashed rgba(34, 211, 238, 0.22); border-radius: 10px;
+  font-size: 13px; color: #8fb2c6; text-align: left;
+}
+.settings label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.settings input[type="range"] { flex: 1; min-width: 60px; accent-color: #22d3ee; }
+.settings span { min-width: 34px; text-align: right; color: var(--cyan-soft); font-family: "JetBrains Mono", Consolas, monospace; }
+.best-line { margin-top: 10px; font-size: 12px; letter-spacing: 0.1em; color: #5b7a8d; }
+.best-line span { color: var(--cyan-soft); font-family: "JetBrains Mono", Consolas, monospace; }
 .fine { margin-top: 12px; font-size: 12px; color: #5b7a8d; }
 
 .result { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0 4px; }
@@ -207,6 +232,7 @@ html, body {
 
 @media (max-width: 560px) {
   .controls { grid-template-columns: 1fr; }
+  .settings { grid-template-columns: 1fr; }
   .result { grid-template-columns: repeat(2, 1fr); }
   .panel { padding: 26px 22px; }
 }

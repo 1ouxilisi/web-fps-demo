@@ -17,6 +17,7 @@
       <div class="stat"><span class="k">WAVE</span><span id="wave">1</span></div>
       <div class="stat"><span class="k">SCORE</span><span id="score">0</span></div>
       <div class="stat"><span class="k">KILLS</span><span id="kills">0</span></div>
+      <div class="stat"><span class="k">COMBO</span><span id="combo">×1</span></div>
     </div>
 
     <div id="crosshair">
@@ -40,6 +41,7 @@
     </div>
 
     <div id="wave-banner"></div>
+    <div id="toast"></div>
     <div id="damage-vignette"></div>
     <div id="fps">-- FPS</div>
   </div>
@@ -57,8 +59,15 @@
         <div><kbd>左键</kbd><span>射击</span></div>
         <div><kbd>R</kbd><span>换弹</span></div>
         <div><kbd>Shift</kbd><span>冲刺</span></div>
+        <div><kbd>空格</kbd><span>跳跃</span></div>
+        <div><kbd>右键</kbd><span>开镜瞄准</span></div>
         <div><kbd>Esc</kbd><span>暂停</span></div>
       </div>
+      <div class="settings">
+        <label>鼠标灵敏度 <input id="sens" type="range" min="0.5" max="3" step="0.1" value="1"><span id="sens-val">1.0</span></label>
+        <label>主音量 <input id="vol" type="range" min="0" max="100" step="5" value="50"><span id="vol-val">50</span></label>
+      </div>
+      <div class="best-line">历史最高分：<span id="best-score">0</span></div>
       <button class="btn" id="start-btn">开始作战</button>
       <div class="fine">点击后浏览器会锁定鼠标指针；可用 Esc 退出锁定并暂停</div>
     </div>
