@@ -101,7 +101,7 @@ python3 -m http.server 8080
 web-fps-demo/
 ├── index.html               # 页面骨架 + HUD + 菜单/暂停/结算面板（含设置滑块）
 ├── styles.css               # UI 样式（霓虹 HUD、准星/ADS 态、toast、面板、设置）
-├── src/main.js              # 游戏主体（约 2150 行，含 14 个分区）
+├── src/main.js              # 游戏主体（约 1770 行，含 14 个分区）
 ├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（22 项，可直接运行）
 ├── vendor/three.module.min.js  # Three.js r160（MIT，本地化）
 ├── docs/
