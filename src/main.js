@@ -80,6 +80,8 @@ class Sfx {
   }
 
   shot() { if (!this.ctx) return; this._noise(0.15, 0.9, 'lowpass', 3200, 260); this._tone('triangle', 150, 45, 0.11, 0.5); }
+  blast() { if (!this.ctx) return; this._noise(0.24, 1.0, 'lowpass', 1800, 120); this._tone('triangle', 92, 34, 0.17, 0.68); }
+  swap() { if (!this.ctx) return; this._noise(0.05, 0.28, 'highpass', 2100, 1100); this._tone('square', 430, 560, 0.05, 0.12); }
   hit()  { if (!this.ctx) return; this._tone('sine', 900, 1500, 0.07, 0.22); }
   kill() { if (!this.ctx) return; this._tone('sawtooth', 520, 70, 0.3, 0.26); this._noise(0.32, 0.55, 'bandpass', 1200, 200); }
   hurt() { if (!this.ctx) return; this._tone('sawtooth', 120, 55, 0.22, 0.5); this._noise(0.2, 0.35, 'lowpass', 400, 80); }
@@ -351,6 +353,13 @@ const W_ADS = new THREE.Vector3(0.0, -0.165, -0.56);
 weapon.position.copy(W_BASE);
 camera.add(weapon);
 
+// 双武器：步枪（默认）与霰弹枪各自一个子组，按 1 / 2 或 Q 切换
+const rifleGroup = new THREE.Group();
+weapon.add(rifleGroup);
+const shotgunGroup = new THREE.Group();
+shotgunGroup.visible = false;
+weapon.add(shotgunGroup);
+
 const gunMetal = new THREE.MeshStandardMaterial({ color: 0x243040, metalness: 0.85, roughness: 0.32, emissive: 0x0a1826, emissiveIntensity: 0.5 });
 const gunDark = new THREE.MeshStandardMaterial({ color: 0x0b1220, metalness: 0.65, roughness: 0.5, emissive: 0x060d16, emissiveIntensity: 0.5 });
 const gunGlow = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
@@ -360,7 +369,7 @@ function gunPart(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   m.frustumCulled = false;
-  weapon.add(m);
+  rifleGroup.add(m);
   return m;
 }
 gunPart(new THREE.BoxGeometry(0.15, 0.16, 0.5), gunMetal, 0, 0, -0.12);               // 机匣
@@ -393,6 +402,29 @@ gunPart(new THREE.BoxGeometry(0.115, 0.12, 0.15), gloveMat, 0.0, -0.2, 0.075);  
 gunPart(new THREE.BoxGeometry(0.1, 0.075, 0.16), gloveMat, -0.005, -0.055, -0.35); // 左手托护木
 limb([0.0, -0.24, 0.14], [0.14, -0.5, 0.44], 0.05, 0.075, sleeveMat);           // 右前臂
 limb([-0.005, -0.1, -0.33], [-0.24, -0.42, 0.16], 0.045, 0.07, sleeveMat);    // 左前臂
+
+/* --- 副武器：霰弹枪（粗枪管 + 管状弹仓 + 泵动护木 + 橙色能量条，全部基础几何体） --- */
+const gunOrange = new THREE.MeshBasicMaterial({ color: 0xff9f43 });
+function sgPart(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.frustumCulled = false;
+  shotgunGroup.add(m);
+  return m;
+}
+sgPart(new THREE.CylinderGeometry(0.045, 0.045, 0.58, 10), gunMetal, 0, 0.048, -0.5, Math.PI / 2, 0, 0);      // 粗枪管
+sgPart(new THREE.CylinderGeometry(0.031, 0.031, 0.46, 10), gunDark, 0, -0.018, -0.42, Math.PI / 2, 0, 0);     // 管状弹仓
+sgPart(new THREE.BoxGeometry(0.118, 0.095, 0.2), gunDark, 0, -0.012, -0.31);                                  // 泵动护木
+sgPart(new THREE.BoxGeometry(0.168, 0.155, 0.36), gunMetal, 0, 0, -0.06);                                     // 机匣
+sgPart(new THREE.BoxGeometry(0.04, 0.03, 0.26), gunOrange, 0.086, 0.025, -0.12);                              // 右侧橙色灯条
+sgPart(new THREE.BoxGeometry(0.04, 0.03, 0.26), gunOrange, -0.086, 0.025, -0.12);                             // 左侧橙色灯条
+sgPart(new THREE.BoxGeometry(0.1, 0.24, 0.12), gunDark, 0, -0.17, 0.08, -0.22, 0, 0);                         // 握把
+sgPart(new THREE.BoxGeometry(0.118, 0.118, 0.26), gunMetal, 0, -0.015, 0.23);                                 // 枪托
+sgPart(new THREE.BoxGeometry(0.035, 0.05, 0.06), gunOrange, 0, 0.142, -0.66);                                 // 发光准星
+sgPart(new THREE.CylinderGeometry(0.052, 0.052, 0.07, 10), gunMetal, 0, 0.048, -0.735, Math.PI / 2, 0, 0);    // 枪口箍
+sgPart(new THREE.BoxGeometry(0.118, 0.12, 0.15), gloveMat, 0.0, -0.2, 0.09);                                  // 右手握把
+sgPart(new THREE.BoxGeometry(0.125, 0.085, 0.2), gloveMat, 0.0, -0.06, -0.31);                                // 左手托护木
 
 const muzzle = new THREE.Object3D();
 muzzle.position.set(0, 0.035, -0.8);
@@ -586,10 +618,14 @@ let yaw = 0, pitch = 0;
 let recoil = 0, kick = 0;
 let bobPhase = 0, stepTimer = 0;
 
-const MAG_SIZE = 30;
-const FIRE_INTERVAL = 0.11;
-const RELOAD_TIME = 1.25;
-let ammo = MAG_SIZE;
+/* 双武器定义：脉冲步枪（全自动 · 单发 26 伤）与霰弹枪（泵动 · 8 弹丸扇形 · 近距高爆发） */
+const WEAPON_DEFS = {
+  rifle:   { name: '脉冲步枪', mag: 30, fire: 0.11, reload: 1.25, pellets: 1, spread: 0,    dmg: 26, lowAmmo: 8, kick: 1 },
+  shotgun: { name: '霰弹枪',   mag: 6,  fire: 0.78, reload: 1.55, pellets: 8, spread: 0.06, dmg: 13, lowAmmo: 2, kick: 2.1 },
+};
+let curWeapon = 'rifle';
+const ammoBy = { rifle: WEAPON_DEFS.rifle.mag, shotgun: WEAPON_DEFS.shotgun.mag };
+let ammo = WEAPON_DEFS.rifle.mag;
 let reloading = false;
 let reloadEnd = 0;
 let lastShot = -1;
@@ -622,6 +658,9 @@ window.addEventListener('keydown', (e) => {
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyR' && state === 'playing') reload();
+  if (state === 'playing' && e.code === 'Digit1') switchWeapon('rifle');
+  if (state === 'playing' && e.code === 'Digit2') switchWeapon('shotgun');
+  if (state === 'playing' && e.code === 'KeyQ') switchWeapon(curWeapon === 'rifle' ? 'shotgun' : 'rifle');
   if (e.code === 'Escape' && state === 'playing' && fallbackLook) {
     state = 'paused'; firing = false; aiming = false; setPauseSub(true); showPanel('pause');
   }
@@ -683,63 +722,92 @@ const muzzlePos = new THREE.Vector3();
 const _playerCenter = new THREE.Vector3();
 
 function reload() {
-  if (reloading || ammo === MAG_SIZE) return;
+  const def = WEAPON_DEFS[curWeapon];
+  if (reloading || ammo === def.mag) return;
   reloading = true;
-  reloadEnd = time + RELOAD_TIME;
+  reloadEnd = time + def.reload;
   sfx.reload();
 }
 
+function applyWeaponVisual() {
+  rifleGroup.visible = curWeapon === 'rifle';
+  shotgunGroup.visible = curWeapon === 'shotgun';
+}
+
+function switchWeapon(w) {
+  if (!WEAPON_DEFS[w] || w === curWeapon) return;
+  ammoBy[curWeapon] = ammo;
+  curWeapon = w;
+  ammo = ammoBy[w];
+  reloading = false;
+  lastShot = -1;
+  applyWeaponVisual();
+  sfx.swap();
+  showToast('切换武器 · ' + WEAPON_DEFS[w].name);
+  updateHud();
+}
+
+const _pelletNdc = new THREE.Vector2();
 function tryShoot() {
+  const def = WEAPON_DEFS[curWeapon];
   if (reloading) return;
-  if (time - lastShot < FIRE_INTERVAL) return;
+  if (time - lastShot < def.fire) return;
   lastShot = time;
   if (ammo <= 0) { sfx.empty(); reload(); return; }
 
   ammo -= 1; shots += 1;
-  sfx.shot();
+  if (curWeapon === 'shotgun') sfx.blast(); else sfx.shot();
 
   flashTimer = 0.055;
   muzzleFlash.visible = true;
   muzzleFlash.rotation.z = rand(0, TAU);
-  muzzleFlash.scale.setScalar(rand(0.8, 1.25));
-  flashLight.intensity = 9;
-  kick = Math.min(kick + 0.075, 0.12);
-  recoil = Math.min(recoil + 0.012, 0.075);
-  shake = Math.min(0.05, shake + 0.008);
+  muzzleFlash.scale.setScalar(rand(0.8, 1.25) * (curWeapon === 'shotgun' ? 1.4 : 1));
+  flashLight.intensity = curWeapon === 'shotgun' ? 12 : 9;
+  kick = Math.min(kick + 0.075 * def.kick, 0.12 * Math.max(1, def.kick));
+  recoil = Math.min(recoil + 0.012 * def.kick, 0.075 * Math.max(1, def.kick));
+  shake = Math.min(0.05 * Math.max(1, def.kick), shake + 0.008 * def.kick);
 
   camera.updateMatrixWorld(true);
-  raycaster.setFromCamera(screenCenter, camera);
   muzzle.getWorldPosition(muzzlePos);
 
   const targets = envMeshes.slice();
   for (const e of enemies) targets.push(e.obj);
-  const found = raycaster.intersectObjects(targets, true);
 
-  let endPoint;
-  if (found.length) {
-    const h = found[0];
-    endPoint = h.point.clone();
-    let o = h.object;
-    while (o && !o.userData.enemy) o = o.parent;
-    if (o && o.userData.enemy) {
-      const e = o.userData.enemy;
-      if (!e.dead) {
-        e.hp -= 26;
-        e.flash = 0.12;
-        hits += 1;
-        sfx.hit();
-        flashHitMarker(false);
-        explode(h.point.clone(), 0x9ff3ff, 3);
-        if (e.hp <= 0) killEnemy(e);
+  let hitSfxDone = false;
+  for (let p = 0; p < def.pellets; p++) {
+    if (def.spread > 0) {
+      _pelletNdc.set((Math.random() * 2 - 1) * def.spread, (Math.random() * 2 - 1) * def.spread);
+      raycaster.setFromCamera(_pelletNdc, camera);
+    } else {
+      raycaster.setFromCamera(screenCenter, camera);
+    }
+    const found = raycaster.intersectObjects(targets, true);
+
+    let endPoint;
+    if (found.length) {
+      const h = found[0];
+      endPoint = h.point.clone();
+      let o = h.object;
+      while (o && !o.userData.enemy) o = o.parent;
+      if (o && o.userData.enemy) {
+        const e = o.userData.enemy;
+        if (!e.dead) {
+          e.hp -= def.dmg;
+          e.flash = 0.12;
+          hits += 1;
+          if (!hitSfxDone) { sfx.hit(); flashHitMarker(false); hitSfxDone = true; }
+          explode(h.point.clone(), 0x9ff3ff, curWeapon === 'shotgun' ? 2 : 3);
+          if (e.hp <= 0) killEnemy(e);
+        }
+      } else {
+        explode(h.point.clone(), 0x9ff3ff, 1);
       }
     } else {
-      explode(h.point.clone(), 0x9ff3ff, 1);
+      endPoint = muzzlePos.clone().add(raycaster.ray.direction.clone().multiplyScalar(90));
     }
-  } else {
-    endPoint = muzzlePos.clone().add(raycaster.ray.direction.clone().multiplyScalar(90));
-  }
 
-  addTracer(muzzlePos, endPoint);
+    addTracer(muzzlePos, endPoint);
+  }
 
   if (ammo === 0) reload();
 }
@@ -799,7 +867,7 @@ function gameOver() {
   $('over-sub').textContent = `你在第 ${wave} 波倒下了。` + (isBest && score > 0 ? ' 新纪录！' : '');
   $('final-score').textContent = score;
   $('final-kills').textContent = kills;
-  $('final-acc').textContent = (shots ? Math.round((hits / shots) * 100) : 0) + '%';
+  $('final-acc').textContent = Math.min(100, shots ? Math.round((hits / shots) * 100) : 0) + '%';
   $('final-wave').textContent = wave;
   $('hud').classList.add('hidden');
   showPanel('over');
@@ -836,6 +904,8 @@ function flashHitMarker(isKill) {
 }
 
 function updateHud() {
+  const def = WEAPON_DEFS[curWeapon];
+  $('weapon-name').textContent = def.name;
   $('wave').textContent = wave;
   $('score').textContent = score;
   $('kills').textContent = kills;
@@ -845,10 +915,10 @@ function updateHud() {
   $('hp-fill').style.width = clamp((player.hp / player.maxHp) * 100, 0, 100) + '%';
   $('hp-fill').classList.toggle('low', hp < 35);
   $('ammo-text').textContent = reloading ? '--' : ammo;
-  $('ammo-hint').textContent = reloading ? '换弹中…' : 'R 换弹';
+  $('ammo-hint').textContent = reloading ? '换弹中…' : 'R 换弹 · 1/2 切枪';
   $('ammo-box').classList.toggle('reloading', reloading);
-  $('ammo-box').classList.toggle('low-ammo', ammo <= 8 && !reloading);
-  $('reload-fill').style.width = reloading ? Math.round(clamp(1 - (reloadEnd - time) / RELOAD_TIME, 0, 1) * 100) + '%' : '0%';
+  $('ammo-box').classList.toggle('low-ammo', ammo <= def.lowAmmo && !reloading);
+  $('reload-fill').style.width = reloading ? Math.round(clamp(1 - (reloadEnd - time) / def.reload, 0, 1) * 100) + '%' : '0%';
 }
 
 /* ============================================================
@@ -874,7 +944,8 @@ function resetGame() {
   player.hp = player.maxHp;
   yaw = 0; pitch = 0; recoil = 0; kick = 0; bobPhase = 0; stepTimer = 0;
   vy = 0; jumpY = 0; onGround = true; aiming = false; adsLerp = 0; combo = 0; comboT = 0; toastTimer = 0; shake = 0;
-  ammo = MAG_SIZE; reloading = false; lastShot = -1; firing = false;
+  curWeapon = 'rifle'; ammoBy.rifle = WEAPON_DEFS.rifle.mag; ammoBy.shotgun = WEAPON_DEFS.shotgun.mag;
+  ammo = WEAPON_DEFS.rifle.mag; reloading = false; lastShot = -1; firing = false; applyWeaponVisual();
   time = 0; wave = 0; waveState = 'intermission'; nextWaveAt = 1.2;
   score = 0; kills = 0; shots = 0; hits = 0; lastHurt = -99;
   dmgFlash = 0; flashTimer = 0; bannerTimer = 0; hitMarkT = 0;
@@ -1043,7 +1114,8 @@ function update(dt) {
 
   /* --- 武器动画（后坐 / 摆动 / 换弹 / ADS） --- */
   kick *= Math.exp(-dt * 18);
-  const rlT = reloading ? clamp(1 - (reloadEnd - time) / RELOAD_TIME, 0, 1) : 0;
+  const wdef = WEAPON_DEFS[curWeapon];
+  const rlT = reloading ? clamp(1 - (reloadEnd - time) / wdef.reload, 0, 1) : 0;
   const rl = reloading ? Math.sin(Math.PI * rlT) : 0;
   const wbx = W_BASE.x + (W_ADS.x - W_BASE.x) * adsLerp;
   const wby = W_BASE.y + (W_ADS.y - W_BASE.y) * adsLerp;
@@ -1062,7 +1134,7 @@ function update(dt) {
 
   /* --- 开火 / 换弹 --- */
   if (firing) tryShoot();
-  if (reloading && time >= reloadEnd) { reloading = false; ammo = MAG_SIZE; }
+  if (reloading && time >= reloadEnd) { reloading = false; ammo = WEAPON_DEFS[curWeapon].mag; }
 
   /* --- 敌人 --- */
   for (let i = enemies.length - 1; i >= 0; i--) {
@@ -1216,7 +1288,8 @@ window.__neonRangeTest = {
   hurt(n) { hurt(n); },
   state() {
     return { state, wave, waveState, score, kills, shots, hits, hp: player.hp, ammo, enemies: enemies.length, projectiles: projectiles.length,
-      x: player.pos.x, z: player.pos.z, combo, pickups: pickups.length, jumpY: +jumpY.toFixed(2), ads: +adsLerp.toFixed(2), fov: Math.round(camera.fov), reloading };
+      x: player.pos.x, z: player.pos.z, combo, pickups: pickups.length, jumpY: +jumpY.toFixed(2), ads: +adsLerp.toFixed(2), fov: Math.round(camera.fov), reloading,
+      weapon: curWeapon, rifleAmmo: curWeapon === 'rifle' ? ammo : ammoBy.rifle, shotgunAmmo: curWeapon === 'shotgun' ? ammo : ammoBy.shotgun };
   },
   teleport(x, z) { player.pos.set(x, 0, z); },
   setView(y, p) { yaw = y; pitch = p; },
@@ -1232,4 +1305,5 @@ window.__neonRangeTest = {
   setAds(on) { aiming = on; },
   dropPickup() { spawnPickup(new THREE.Vector3(player.pos.x, 0, player.pos.z)); },
   reload() { reload(); },
+  switchWeapon(w) { switchWeapon(w); },
 };

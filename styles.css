@@ -243,3 +243,6 @@ html, body {
 
 /* 自由鼠标降级模式（指针锁定不可用）：画布显示十字光标 */
 body.fallback-look #app canvas { cursor: crosshair; }
+
+/* 当前武器名（双武器切换） */
+#weapon-name { margin-bottom: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.22em; color: #ffb45e; text-shadow: 0 0 10px rgba(255, 159, 67, 0.55); }

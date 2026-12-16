@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""NEON RANGE 无头自动化冒烟测试（Playwright + Chromium headless）
+
+用法：
+    # 仓库根目录启动静态服务： python3 -m http.server 8123
+    python3 tests/smoke_test.py [BASE_URL]
+
+依赖： playwright（pip install playwright）、Chromium（可用环境变量 CHROME 指定可执行文件）
+说明： SwiftShader 软件渲染帧率低，dt 被钳制在 50ms，游戏内时间比墙钟慢，所有等待都用轮询 state() 的游戏内状态。
+"""
+import os
+import sys
+import time
+
+from playwright.sync_api import sync_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8123/index.html"
+CHROME = os.environ.get("CHROME", "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome")
+ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+
+PASS, FAIL = [], []
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append(name)
+    print(("[PASS] " if cond else "[FAIL] ") + name + (f"  {detail}" if detail else ""))
+    return cond
+
+
+def S(page):
+    return page.evaluate("() => window.__neonRangeTest.state()")
+
+
+def wait_for(page, fn, timeout=60.0, interval=0.25):
+    """轮询等待 fn(state) 为真，返回最后一次 state。"""
+    end = time.time() + timeout
+    st = S(page)
+    while time.time() < end:
+        try:
+            st = S(page)
+            if fn(st):
+                return st
+        except Exception:
+            pass
+        time.sleep(interval)
+    return st
+
+
+def reload_and_start(page, url):
+    page.goto(url, wait_until="load")
+    page.wait_for_function("() => !!window.__neonRangeTest", timeout=30000)
+
+
+def main():
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, headless=True, args=ARGS)
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        reload_and_start(page, BASE)
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+
+        # 1. 菜单 / HUD DOM
+        dom = page.evaluate("""() => ({
+            sens: !!document.querySelector('#sens'), vol: !!document.querySelector('#vol'),
+            best: !!document.querySelector('#best-score'), toast: !!document.querySelector('#toast'),
+            combo: !!document.querySelector('#combo'), weaponName: (document.querySelector('#weapon-name') || {}).textContent || ''
+        })""")
+        check("1 菜单/HUD 关键 DOM 存在（灵敏度/音量滑块、最高分、toast、COMBO、武器名）",
+              all([dom["sens"], dom["vol"], dom["best"], dom["toast"], dom["combo"]]) and dom["weaponName"] == "脉冲步枪", str(dom))
+
+        # 2. 设置持久化
+        page.evaluate("""() => {
+            const s = document.querySelector('#sens'); s.value = '2'; s.dispatchEvent(new Event('input', { bubbles: true }));
+            const v = document.querySelector('#vol'); v.value = '30'; v.dispatchEvent(new Event('input', { bubbles: true }));
+            const z = document.querySelector('#vol'); z.value = '0'; z.dispatchEvent(new Event('input', { bubbles: true }));
+        }""")
+        time.sleep(0.4)
+        ls = page.evaluate("() => ({ sens: localStorage.getItem('neon_sens'), vol: localStorage.getItem('neon_vol'), st: document.querySelector('#sens-val').textContent })")
+        check("2 设置写入 localStorage 并更新显示", ls["sens"] == "2" and ls["vol"] == "0" and ls["st"] == "2.0", str(ls))
+
+        # 3. 第 1 波
+        st = wait_for(page, lambda s: s["enemies"] == 3, 40)
+        info = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        check("3 第 1 波刷新：3 架 scout，HP 36",
+              st["enemies"] == 3 and all(e["type"] == "scout" and e["maxHp"] == 36 for e in info), str(info))
+
+        # 4. ADS
+        page.evaluate("() => window.__neonRangeTest.setAds(true)")
+        st = wait_for(page, lambda s: s["ads"] >= 0.98, 20)
+        ads_cls = page.evaluate("() => document.querySelector('#crosshair').classList.contains('ads')")
+        ok1 = st["fov"] in (56, 57) and ads_cls
+        page.evaluate("() => window.__neonRangeTest.setAds(false)")
+        st = wait_for(page, lambda s: s["ads"] <= 0.02, 20)
+        check("4 开镜：ads→1，FOV→56，准星加 ads 类；松开恢复 76", ok1 and st["fov"] == 76, f"fov={st['fov']} cls={ads_cls}")
+
+        # 5. 跳跃
+        page.evaluate("() => window.__neonRangeTest.press('Space', true)")
+        peak = 0.0
+        end = time.time() + 15
+        while time.time() < end:
+            j = S(page)["jumpY"]
+            peak = max(peak, j)
+            if peak > 0.4 and j == 0:
+                break
+            time.sleep(0.15)
+        page.evaluate("() => window.__neonRangeTest.press('Space', false)")
+        check("5 跳跃：离地后回落落地", peak > 0.4, f"peak={round(peak, 2)}")
+
+        # 6. 开一枪 + 换弹（步枪 1.25s）
+        before = S(page)
+        page.evaluate("() => window.__neonRangeTest.shoot()")
+        after = S(page)
+        page.evaluate("() => window.__neonRangeTest.reload()")
+        time.sleep(0.3)
+        rl = S(page)["reloading"]
+        st = wait_for(page, lambda s: (not s["reloading"]) and s["ammo"] == 30, 45)
+        check("6 步枪开一枪 ammo 30→29；换弹 reloading→约 1.25s(游戏时) 回满 30",
+              after["ammo"] == 29 and after["shots"] == before["shots"] + 1 and rl and st["ammo"] == 30 and not st["reloading"],
+              f"ammo {before['ammo']}→{after['ammo']}→{st['ammo']} reloading={rl}")
+
+        # 7. 受伤 + 医疗包 +25
+        h0 = S(page)["hp"]
+        page.evaluate("() => window.__neonRangeTest.hurt(30)")
+        time.sleep(0.2)
+        h1 = S(page)["hp"]
+        page.evaluate("() => window.__neonRangeTest.dropPickup()")
+        st = wait_for(page, lambda s: s["hp"] >= min(100, h1 + 24) and s["pickups"] == 0, 30)
+        check("7 hurt(30) 掉血；dropPickup 自动拾取 +25 HP 且掉落物清空",
+              h1 <= h0 - 29 and st["hp"] >= min(100, h1 + 24) and st["pickups"] == 0, f"hp {h0}→{h1}→{st['hp']}")
+
+        # 8. 连击计分：重开一局，一波 3 杀 100+200+300=600
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        wait_for(page, lambda s: s["enemies"] == 3, 40)
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        time.sleep(0.5)
+        st = S(page)
+        check("8 连击计分：一波 3 杀 = 100+200+300 = 600", st["score"] == 600 and st["kills"] == 3 and st["combo"] == 3,
+              f"score={st['score']} kills={st['kills']} combo={st['combo']}")
+
+        # 9. 第 3 波编成
+        page.evaluate("() => window.__neonRangeTest.startWaveNow(3)")
+        wait_for(page, lambda s: s["wave"] == 3 and s["enemies"] == 5, 30)
+        info = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        got = {e["type"]: e["maxHp"] for e in info}
+        types = sorted(e["type"] for e in info)
+        check("9 第 3 波编成：1 heavy + 1 gunner + 3 scout，血量随波次成长",
+              types == ["gunner", "heavy", "scout", "scout", "scout"] and got.get("heavy") == 165 and got.get("gunner") == 79 and got.get("scout") == 40, str(got))
+
+        # 10. 敌人开火
+        st = wait_for(page, lambda s: s["projectiles"] > 0 or s["hp"] < 100, 90)
+        check("10 敌人开火：出现敌方弹丸 / 玩家掉血", st["projectiles"] > 0 or st["hp"] < 100, f"projectiles={st['projectiles']} hp={st['hp']}")
+
+        # 11. 第 5 波首领
+        page.evaluate("() => window.__neonRangeTest.startWaveNow(5)")
+        st = wait_for(page, lambda s: s["wave"] == 5 and s["enemies"] == 7, 30)
+        info = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        ov = [e for e in info if e["type"] == "overlord"]
+        check("11 第 5 波首领：1 overlord（HP 720）+ 6 其他",
+              st["enemies"] == 7 and len(ov) == 1 and ov[0]["maxHp"] == 720, str([e["type"] for e in info]))
+
+        # 12. 结算 + 最高分
+        score_now = S(page)["score"]
+        page.evaluate("() => window.__neonRangeTest.hurt(9999)")
+        st = wait_for(page, lambda s: s["state"] == "over", 20)
+        ui = page.evaluate("""() => ({
+            overVisible: !document.querySelector('#over-panel').classList.contains('hidden'),
+            best: localStorage.getItem('neon_best'), menuBest: document.querySelector('#best-score').textContent,
+            sub: document.querySelector('#over-sub').textContent
+        })""")
+        check("12 结算：state=over、结算面板显示、最高分写 localStorage 并更新菜单",
+              st["state"] == "over" and ui["overVisible"] and ui["best"] == str(score_now) and ui["menuBest"] == str(score_now), str(ui["sub"]) + f" best={ui['best']}")
+
+        # 13. 双武器（R5）：切换 / 独立弹药 / 霰弹枪 8 弹丸 / 独立换弹
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        wait_for(page, lambda s: s["enemies"] == 3, 40)
+        st0 = S(page)
+        page.evaluate("() => window.__neonRangeTest.switchWeapon('shotgun')")
+        time.sleep(0.3)
+        st1 = S(page)
+        hud_name = page.evaluate("() => document.querySelector('#weapon-name').textContent")
+        # 霰弹枪瞄准一架敌机开火
+        e0 = page.evaluate("() => window.__neonRangeTest.enemyInfo()[0]")
+        page.evaluate("([x,y,z]) => window.__neonRangeTest.aimAt(x,y,z)", [e0["x"], e0["y"], e0["z"]])
+        time.sleep(0.2)
+        page.evaluate("() => window.__neonRangeTest.shoot()")
+        time.sleep(0.6)
+        st2 = S(page)
+        info2 = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        e0_hp_now = next((e["hp"] for e in info2 if abs(e["x"] - e0["x"]) < 1e-6 and abs(e["z"] - e0["z"]) < 1e-6), 0)
+        dmg_done = e0_hp_now < e0["hp"] or st2["kills"] > st0["kills"]
+        # 换弹（霰弹枪 1.55s 游戏时）
+        page.evaluate("() => window.__neonRangeTest.reload()")
+        time.sleep(0.3)
+        rl2 = S(page)["reloading"]
+        st3 = wait_for(page, lambda s: (not s["reloading"]) and s["ammo"] == 6, 60)
+        # 切回步枪：弹药各自保留
+        page.evaluate("() => window.__neonRangeTest.switchWeapon('rifle')")
+        time.sleep(0.3)
+        st4 = S(page)
+        ok = (st0["weapon"] == "rifle" and st0["ammo"] == 30 and st1["weapon"] == "shotgun" and st1["ammo"] == 6
+              and hud_name == "霰弹枪" and st2["ammo"] == 5 and dmg_done and rl2 and st3["ammo"] == 6
+              and st4["weapon"] == "rifle" and st4["ammo"] == 30)
+        check("13 双武器：1/2 切枪、独立弹药（步枪 30 / 霰弹 6）、8 弹丸命中扣血、霰弹换弹回满、切回步枪保留 30",
+              ok, f"e0 hp {e0['hp']}→{e0_hp_now} shotgunAmmo {st1['ammo']}→{st2['ammo']}→{st3['ammo']} back={st4['weapon']}/{st4['ammo']}")
+
+        # 14. 控制台零报错
+        check("14 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+
+        browser.close()
+
+    print(f"\nRESULT: PASS {len(PASS)} / {len(PASS) + len(FAIL)}" + ("" if not FAIL else "  FAILED: " + ", ".join(FAIL)))
+    sys.exit(0 if not FAIL else 1)
+
+
+if __name__ == "__main__":
+    main()
