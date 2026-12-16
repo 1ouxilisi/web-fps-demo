@@ -472,10 +472,11 @@ const ENEMY_TYPES = {
   scout:  { hp: 36,  speed: 2.0,  ring: 0x22d3ee, core: 0x312e81, eye: 0xff5577, dmg: 7,  fireMin: 1.4, fireMax: 2.4, scale: 0.85, score: 100, projScale: 1.0 },
   gunner: { hp: 72,  speed: 1.45, ring: 0xf59e0b, core: 0x78350f, eye: 0xfde047, dmg: 9,  fireMin: 1.0, fireMax: 1.8, scale: 1.0,  score: 150, projScale: 1.1 },
   heavy:  { hp: 150, speed: 0.9,  ring: 0xa855f7, core: 0x4a044e, eye: 0xfb7185, dmg: 13, fireMin: 1.6, fireMax: 2.4, scale: 1.35, score: 250, projScale: 1.5 },
+  bomber: { hp: 48,  speed: 3.2,  ring: 0xef4444, core: 0x450a0a, eye: 0xfef08a, dmg: 20, fireMin: 99, fireMax: 99, scale: 0.95, score: 200, projScale: 1.0 },  // 自爆机：不射击，高速贴脸自爆；击毁则殉爆伤及周围敌机
   overlord: { hp: 600, speed: 0.7, ring: 0xfacc15, core: 0x4c0519, eye: 0xffffff, dmg: 16, fireMin: 2.0, fireMax: 2.8, scale: 1.9, score: 800, projScale: 1.8 },  // 第 5/10/15… 波首领
 };
 
-function spawnEnemy(typeKey, waveNo) {
+function spawnEnemy(typeKey, waveNo, px, pz) {
   const def = ENEMY_TYPES[typeKey];
   const hp = Math.round(def.hp * (1 + 0.05 * Math.max(0, waveNo - 1)));
   const grp = new THREE.Group();
@@ -504,10 +505,13 @@ function spawnEnemy(typeKey, waveNo) {
 
   /* 出生位置：以场地中心为圆心的圆环上，离玩家至少 8 m */
   let x = 0, z = 0;
-  for (let i = 0; i < 20; i++) {
-    const a = rand(0, TAU), r = rand(8, 17);
-    x = Math.cos(a) * r; z = Math.sin(a) * r;
-    if (Math.hypot(x - player.pos.x, z - player.pos.z) > 8) break;
+  if (px !== undefined && pz !== undefined) { x = px; z = pz; }
+  else {
+    for (let i = 0; i < 20; i++) {
+      const a = rand(0, TAU), r = rand(8, 17);
+      x = Math.cos(a) * r; z = Math.sin(a) * r;
+      if (Math.hypot(x - player.pos.x, z - player.pos.z) > 8) break;
+    }
   }
   grp.position.set(x, 2.6, z);
 
@@ -566,7 +570,9 @@ function distPointToSegment(p, a, b) {
 }
 
 function killEnemy(e) {
+  if (e.dead) return;
   e.dead = true;
+  const deadPos = e.obj.position.clone();
   scene.remove(e.obj);
   explode(e.obj.position, 0xffb347, 18);
   spawnShock(e.obj.position, ENEMY_TYPES[e.type].ring);
@@ -585,7 +591,42 @@ function killEnemy(e) {
   /* 掉落：玩家未满血时 28% 概率掉医疗包 */
   if (Math.random() < 0.28 && player.hp < player.maxHp) spawnPickup(e.obj.position.clone());
 
-  enemies.splice(enemies.indexOf(e), 1);
+  const deadIdx = enemies.indexOf(e);
+  if (deadIdx >= 0) enemies.splice(deadIdx, 1);
+
+  /* 自爆机被击毁 → 殉爆：波及周围敌机与近处玩家 */
+  if (e.type === 'bomber') bomberBurst(e, deadPos);
+}
+
+/* 自爆机爆炸：3.5 m 内其他敌机 80→30 衰减伤害（可连锁），4.2 m 内玩家 8→20 衰减伤害 */
+function bomberBurst(e, pos) {
+  explode(pos, 0xff5a3a, 20);
+  explode(pos, 0xffb347, 12);
+  spawnShock(pos, 0xff4d4d);
+  spawnBlastWave(pos, 0xff5a3a);
+  sfx.boom();
+  for (const o of enemies.slice()) {
+    if (o === e || o.dead) continue;
+    const d = Math.hypot(o.obj.position.x - pos.x, o.obj.position.y - pos.y, o.obj.position.z - pos.z);
+    if (d <= 3.5) {
+      o.hp -= Math.round(30 + 50 * clamp(1 - d / 3.5, 0, 1));
+      o.flash = 0.12;
+      if (o.hp <= 0) killEnemy(o);
+    }
+  }
+  const pd = Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z);
+  if (state === 'playing' && pd <= 4.2) hurt(Math.round(8 + 12 * clamp(1 - pd / 4.2, 0, 1)), pos);
+  shake = Math.min(0.12, shake + clamp(1 - pd / 14, 0, 1) * 0.08);
+}
+
+function bomberDetonate(e) {
+  if (e.dead) return;
+  e.dead = true;
+  const pos = e.obj.position.clone();
+  scene.remove(e.obj);
+  const idx = enemies.indexOf(e);
+  if (idx >= 0) enemies.splice(idx, 1);
+  bomberBurst(e, pos);
 }
 
 /* ---------- 医疗包掉落 ---------- */
@@ -637,8 +678,8 @@ function spawnGrenade(pos, vel, fuse) {
   return g;
 }
 
-function spawnBlastWave(pos) {
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffa53a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+function spawnBlastWave(pos, color = 0xffa53a) {
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
   const m = new THREE.Mesh(blastGeo, mat);
   m.position.copy(pos);
   scene.add(m);
@@ -909,6 +950,7 @@ function waveComposition(n) {
   if (n % 5 === 0) list.push('overlord');          // 每 5 波出现 1 架首领
   for (let i = 0; list.length < count; i++) {
     if (i === 0 && n >= 3 && n % 5 !== 0) list.push('heavy');
+    else if (n >= 4 && i % 4 === 1) list.push('bomber');
     else if (n >= 2 && i % 3 === 2) list.push('gunner');
     else list.push('scout');
   }
@@ -1265,8 +1307,9 @@ function update(dt) {
     const dist = Math.hypot(dx, dz) || 0.001;
     const ux = dx / dist, uz = dz / dist;
 
-    const approach = dist > 9 ? 1 : (dist < 5 ? -0.6 : 0);
-    const strafe = Math.sin(time * 0.9 + e.phase) * 0.8;
+    const isBomber = e.type === 'bomber';
+    const approach = isBomber ? 1 : (dist > 9 ? 1 : (dist < 5 ? -0.6 : 0));
+    const strafe = Math.sin(time * (isBomber ? 1.5 : 0.9) + e.phase) * (isBomber ? 0.35 : 0.8);
     e.obj.position.x = clamp(ex + (ux * approach - uz * strafe) * e.speed * dt, -18.5, 18.5);
     e.obj.position.z = clamp(ez + (uz * approach + ux * strafe) * e.speed * dt, -18.5, 18.5);
     e.obj.position.y = 2.6 + Math.sin(time * 2 + e.phase) * 0.18;
@@ -1275,6 +1318,15 @@ function update(dt) {
 
     if (e.flash > 0) { e.flash -= dt; e.coreMat.emissiveIntensity = 1.6; }
     else e.coreMat.emissiveIntensity = 0.55;
+
+    if (isBomber) {
+      // 自爆机：贴近 2.4 m 立即引爆；越近环与核心频闪越快作为预警
+      if (dist <= 2.4) { bomberDetonate(e); continue; }
+      const prox = clamp(1 - dist / 12, 0, 1);
+      e.ring.scale.setScalar(1 + Math.abs(Math.sin(time * (5 + prox * 11))) * (0.08 + prox * 0.26));
+      e.coreMat.emissiveIntensity = 0.9 + Math.abs(Math.sin(time * (8 + prox * 18))) * 1.4;
+      continue;
+    }
 
     e.shootTimer -= dt;
     if (e.shootTimer <= 0 && dist < 30) {
@@ -1474,4 +1526,5 @@ window.__neonRangeTest = {
   switchWeapon(w) { switchWeapon(w); },
   throwGrenade() { return throwGrenade(); },
   grenadeAt(x, z, fuse) { return spawnGrenade(new THREE.Vector3(x, 0.12, z), new THREE.Vector3(0, 0, 0), fuse); },
+  spawnEnemyAt(typeKey, x, z) { return spawnEnemy(typeKey, wave || 1, x, z); },
 };

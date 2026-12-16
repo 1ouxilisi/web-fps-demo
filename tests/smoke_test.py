@@ -280,8 +280,39 @@ def main():
         check("15 战术手雷：就绪/投掷后冷却≥4s 且 HUD 显示冷却、冷却中二次投掷被拒、引信爆炸范围伤害击杀敌机",
               ok_g, f"ready={hud_ready['state']} thrown={thrown} cd={st1['grenadeCd']} again={thrown2} hud={hud_cool['state']} fill={hud_cool['fill']} kills {k0}→{st3['kills']} enemies={st3['enemies']}")
 
-        # 16. 控制台零报错
-        check("16 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+        # 16. R8 自爆机：第 4 波编成 / 近身自爆 / 击毁殉爆连锁
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        wait_for(page, lambda s: s["enemies"] == 3, 40)
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        time.sleep(0.3)
+        k0 = S(page)["kills"]
+        hp0 = S(page)["hp"]
+        page.evaluate("() => window.__neonRangeTest.spawnEnemyAt('bomber', 0, 11)")
+        st = wait_for(page, lambda s: s["hp"] < hp0 and s["enemies"] == 0, 40)
+        detonated = st["hp"] < hp0 and st["enemies"] == 0
+        page.evaluate("() => { const t = window.__neonRangeTest; t.spawnEnemyAt('bomber', 9, 14); t.spawnEnemyAt('bomber', 10.5, 14); }")
+        time.sleep(0.2)
+        info = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        k1 = S(page)["kills"]
+        page.evaluate("() => window.__neonRangeTest.damageEnemy(0, 999)")
+        st2 = wait_for(page, lambda s: s["enemies"] == 0 and s["kills"] >= k1 + 2, 30)
+        time.sleep(0.2)
+        st2 = S(page)
+        ok_b = detonated and st2["kills"] == k1 + 2 and st2["enemies"] == 0 and len(info) == 2 and all(e["type"] == "bomber" and e["maxHp"] == 48 for e in info)
+        check("16 自爆机：近身 2.4m 自爆伤玩家并消失、击毁后殉爆连锁带走 2m 内另一架（+2 kills）",
+              ok_b, f"detonate hp {hp0}→{st['hp']} enemies={st['enemies']}; chain kills {k1}→{st2['kills']} enemies={st2['enemies']} types={[e['type'] for e in info]}")
+        # 第 4 波编成核对
+        page.evaluate("() => window.__neonRangeTest.startWaveNow(4)")
+        wait_for(page, lambda s: s["wave"] == 4 and s["enemies"] == 6, 30)
+        info4 = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        types4 = sorted(e["type"] for e in info4)
+        expect4 = sorted(["heavy", "bomber", "gunner", "scout", "scout", "bomber"])
+        check("17 第 4 波编成：1 heavy + 2 bomber + 1 gunner + 2 scout", types4 == expect4, str(types4))
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        time.sleep(0.4)
+
+        # 18. 控制台零报错
+        check("18 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
 
         browser.close()
 
