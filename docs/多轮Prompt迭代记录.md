@@ -14,6 +14,7 @@
 | R6 | 诊断「缺少 Boss 血条、受击来向、波间节奏提示」→ 战斗 HUD 补全 | v3.3：首领血条（实时刷新/清场隐藏）+ 受击方向红弧（按相机 yaw 计算，0.9s 淡出）+ 波间倒计时；测试 15 项 | `4146025` |
 | R7 | 诊断「群怪只能靠枪打，缺范围战术手段」→ 战术手雷 | v3.4：G 键抛物线手雷（弹跳/掩体碰撞/1.6s 引信频闪）+ 5m 范围伤害 180→50 衰减 + 冲击波球 + 5s 冷却与 HUD；测试 16 项 | `6312fd4` |
 | R8 | 诊断「敌人只会远程对射，缺少近身压迫与连锁战术目标」→ 第 4 种敌人自爆机 | v3.5：bomber（48HP/3.2 速/红环频闪预警）2.4m 自爆；击毁殉爆 3.5m 内敌机 80→30 可连锁；第 4 波起编入；测试 18 项 | `5f684f0` |
+| R9 | 诊断「多面来袭时缺乏态势感知，不知道敌人方位」→ 战术雷达小地图 | v3.6：200×200 Canvas2D 旋转雷达（量程 19m、敌种配色、首领脉动/自爆机闪烁、出界贴边提示、掩体/弹丸/医疗包、敌机计数）；测试 19 项 | `dbf0b43` |
 
 ---
 
@@ -194,11 +195,32 @@
 
 ---
 
+## R9 · 战术雷达：随视角旋转的 Canvas2D 小地图
+
+**问题诊断（对照 3A FPS 的态势感知）**
+1. 敌人从 360° 圆环刷新且会绕后，玩家只能靠受击方向弧事后反应，缺少主动掌握敌方位的手段；
+2. 自爆机高速贴脸、首领高威胁，缺少一眼区分威胁优先级与距离的界面。
+
+**下达给模型的 Prompt（R9 原文）**
+```text
+给 NEON RANGE 增加左上角战术雷达（纯 Canvas2D 绘制，不引入图片）：
+1) index.html 在 #hud 内加 #radar-wrap：标题行「RADAR + #radar-count」与 <canvas id="radar" width="200" height="200">；styles.css 定位 left:24px top:20px 半透明面板（156px 宽、canvas 显示 140px）。
+2) main.js：RADAR_SIZE=200、R=86、RANGE=19m 量程。radarPoint(wx,wz) 把世界坐标转成玩家本地 f/r（f=朝前、r=朝右，使用 yaw 的 sin/cos），屏幕坐标 cx+r/RANGE*R、cy−f/RANGE*R；超出 R-5 则贴边并返回 edge=true。
+3) drawRadar()：clearRect → 深色圆底 → 0.5R/1R 距离环与十字线 → 掩体 AABB（obstacles 四角转雷达坐标画半透明多边形）→ 医疗包绿点 → 敌方弹丸橙点 → 敌机光点（scout #22d3ee / gunner #f59e0b / heavy #a855f7 / bomber #ef4444 闪烁脉动 / overlord #facc15 半径 5.4 脉动+外圈描边；edge 时 alpha 0.45）→ 中心玩家青色朝上三角 → 更新 #radar-count 与 radarEnemyCount。updateHud() 每帧调用 drawRadar()。
+4) state() 增加 radarEnemies；测试脚本在第 18 项：重开进第 1 波，断言 #radar 为 200×200、getImageData alpha>0 像素 >5000、#radar-count 为 "3"、state().radarEnemies 为 3；killAll() 后 radarEnemies 归零；总测试 19 项全 PASS、零报错；截 docs/screenshot-radar.png（第 5 波雷达显示 7 个光点）。
+```
+
+**模型产出**：`#radar-wrap/#radar-title/#radar-count/#radar` DOM 与 CSS；`radarCanvas/radarCtx`、`RADAR_SIZE/R/C/RANGE`、`RADAR_COLORS`、`radarPoint()`、`drawRadar()`；`updateHud()` 首行调用；`state().radarEnemies`；`tests/smoke_test.py` 扩至 19 项。
+
+**验证结果**：`tests/smoke_test.py` **19/19 PASS**（雷达 canvas 200×200、有效像素 24676、计数 3→0 与场上敌机同步）、控制台零报错；截图 `docs/screenshot-radar.png`（第 5 波：金色首领脉动点 + 红/橙/青敌机点 + 掩体轮廓 + 玩家三角）。**提交 `dbf0b43`**。
+
+---
+
 ## 轨迹可核验方式
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0 → dbf0b43
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
 git show --stat 783403a     # R4 改了什么
@@ -206,5 +228,6 @@ git show --stat a10caac     # R5 改了什么
 git show --stat 4146025     # R6 改了什么
 git show --stat 6312fd4     # R7 改了什么
 git show --stat 5f684f0     # R8 改了什么
+git show --stat dbf0b43     # R9 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。
