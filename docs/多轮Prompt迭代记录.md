@@ -16,6 +16,7 @@
 | R8 | 诊断「敌人只会远程对射，缺少近身压迫与连锁战术目标」→ 第 4 种敌人自爆机 | v3.5：bomber（48HP/3.2 速/红环频闪预警）2.4m 自爆；击毁殉爆 3.5m 内敌机 80→30 可连锁；第 4 波起编入；测试 18 项 | `5f684f0` |
 | R9 | 诊断「多面来袭时缺乏态势感知，不知道敌人方位」→ 战术雷达小地图 | v3.6：200×200 Canvas2D 旋转雷达（量程 19m、敌种配色、首领脉动/自爆机闪烁、出界贴边提示、掩体/弹丸/医疗包、敌机计数）；测试 19 项 | `dbf0b43` |
 | R10 | 诊断「只有步枪+霰弹两把武器，中远距离缺高伤特殊武器」→ 第三把武器 ARC 电磁炮 | v3.7：`3` 键切枪（蓝色双导轨 17 部件枪模）；单发 140 + 电弧跃迁 4.5m 内至多 2 个其他敌机各 55；5 发 / 2.1s 换弹 / 专属 40° 开镜；Q 三武器循环；测试 20 项 | `882ec4a` |
+| R11 | 诊断「游戏只有单一难度，结算缺评价与成就感」→ 难度三档 + 战斗评级 | v3.8：标准/老兵/噩梦（血量/伤害/速度/得分倍率，菜单按钮 + localStorage 记忆）；结算面板 S/A/B/C 彩色评级徽章与称号；测试 22 项 | `fdae1c0` |
 
 ---
 
@@ -240,11 +241,33 @@
 
 ---
 
+## R11 · 难度系统与战斗评级：完整游戏循环补全
+
+**问题诊断（对照完整商业 FPS 的流程闭环）**
+1. 只有单一难度，熟手与新手体验一致，重玩价值低；
+2. 结算面板只有冷冰冰的四个数字，没有对整局表现的等级评价和成就感。
+
+**下达给模型的 Prompt（R11 原文）**
+```text
+给 NEON RANGE 补全「难度选择 + 结算评级」：
+1) 难度表 DIFFICULTIES：normal 标准 {hp:1,dmg:1,speed:1,score:1}、veteran 老兵 {1.25,1.2,1.08,1.25}、nightmare 噩梦 {1.5,1.4,1.15,1.6}，各带中文 desc；let difficulty 读取 localStorage['neon_diff'] 校验后恢复；selectDifficulty(key) 更新当前难度 + applyDifficultyUI() 切换 .diff-btn.active + 写 #diff-desc 描述 + 存 localStorage。
+2) 菜单 .settings 内加一行三按钮 .diff-btn[data-diff] 与 #diff-desc；CSS 让 .diff-row 跨两列，active 态蓝/橙/红渐变高亮。
+3) 数值接入：spawnEnemy 中 hp = round(def.hp*(1+0.05*(wave-1))*diff.hp)、speed 乘 diff.speed、dmg = round(def.dmg*diff.dmg)；killEnemy 中 gained = round(scoreBase*mult*diff.score)。标准档必须完全保持原有数值（既有断言不变）。
+4) 评级函数 computeRank(score)：≥6500 → S「战术大师」；≥3500 → A「精英特工」；≥1500 → B「可靠战力」；否则 C「新兵上阵」。结算面板顶部加 #rank-line「战斗评级 + #final-rank + #rank-title」，gameOver() 写入字母、data-rank 属性和称号；CSS 按 data-rank 给灰/青/粉/金配色发光。
+5) state() 增加 difficulty；测试接口加 setDifficulty(key)、rankFor(sc)。测试脚本新增第 20 项（点选老兵→UI active/desc/localStorage 持久化；第 1 波 3 架 scout HP 45 且连击 3 杀得分 750；噩梦 HP 54；切回标准恢复）与第 21 项（rankFor 7000/4000/2000/0 → S/A/B/C；0 分结算显示 C 新兵上阵）；全量 22 项 PASS、零报错；截 docs/screenshot-rank.png（第 5 波 7 杀 3800 分 → A 精英特工）。
+```
+
+**模型产出**：`DIFFICULTIES` 表、`difficulty` 状态、`applyDifficultyUI()` / `selectDifficulty()` 与菜单 `.diff-btn` / `#diff-desc`；`spawnEnemy` / `killEnemy` 难度倍率；`computeRank()`、`#rank-line` / `#final-rank` / `#rank-title` 与四档配色 CSS；测试钩子 `setDifficulty()` / `rankFor()`；`tests/smoke_test.py` 扩至 22 项。
+
+**验证结果**：`tests/smoke_test.py` **22/22 PASS**（老兵 HP 45、3 杀 750 分、持久化；噩梦 HP 54；标准恢复；评级 S/A/B/C 与结算 C 徽章）、控制台零报错；截图 `docs/screenshot-rank.png`（3800 分 / 7 击杀 / 第 5 波 →「A 精英特工」）。**提交 `fdae1c0`**。
+
+---
+
 ## 轨迹可核验方式
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0 → dbf0b43 → 882ec4a
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0 → dbf0b43 → 882ec4a → fdae1c0
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
 git show --stat 783403a     # R4 改了什么
@@ -254,5 +277,6 @@ git show --stat 6312fd4     # R7 改了什么
 git show --stat 5f684f0     # R8 改了什么
 git show --stat dbf0b43     # R9 改了什么
 git show --stat 882ec4a     # R10 改了什么
+git show --stat fdae1c0     # R11 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。

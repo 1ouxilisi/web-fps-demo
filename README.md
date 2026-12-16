@@ -15,6 +15,7 @@
 ![bomber](docs/screenshot-bomber.png)
 ![radar](docs/screenshot-radar.png)
 ![railgun](docs/screenshot-railgun.png)
+![rank](docs/screenshot-rank.png)
 
 ## 快速开始
 
@@ -74,8 +75,10 @@ python3 -m http.server 8080
   | `rail` ARC 电磁炮（蓝色双导轨 + 三电容环） | 5 | 1.10 s 单发 | 主目标 140 + **电弧跃迁** 4.5 m 内至多 2 个其他敌机各 55 | 穿透电束 + 折线电弧特效、专属 40° 开镜、后坐 3 倍 | 2.10 s |
 
   按 `1` / `2` / `3` / `Q` 切枪，各武器弹药独立保留；命中闪白、溅火花并出现命中/击杀标记，击杀有爆炸粒子；三把枪均由基础几何体拼装（步枪 11 部件；霰弹枪 粗枪管/管状弹仓/泵动护木/机匣/双橙色灯条/握把/枪托/准星/枪口箍；电磁炮 双导轨/中央能量槽/三电容环/瞄准镜筒/枪口能量环/蓝色灯条/电容弹匣 + 手套）并共用双手前臂。
-- **玩家**：100 HP；5 s 内未受伤则每秒回 5 HP；HP 0 进入结算面板（得分 / 击杀 / 命中率 / 到达波次），打破纪录显示「新纪录！」。
-- **设置与记忆**：菜单内提供「鼠标灵敏度 0.5–3.0」「主音量 0–100%」两个滑块，调整即时生效并写入 `localStorage`；历史最高分同样本地保存。
+- **玩家**：100 HP；5 s 内未受伤则每秒回 5 HP；HP 0 进入结算面板（得分 / 击杀 / 命中率 / 到达波次）+ **战斗评级徽章**，打破纪录显示「新纪录！」。
+- **战斗评级**：结算时按本局得分评定 `S 战术大师`（≥6500）/ `A 精英特工`（≥3500）/ `B 可靠战力`（≥1500）/ `C 新兵上阵`，彩色大字徽章显示在结算面板顶部。
+- **难度选择**：菜单内提供 `标准 / 老兵 / 噩梦` 三档（写入 `localStorage` 记忆）：老兵敌人血量 ×1.25 / 伤害 ×1.2 / 速度 ×1.08、得分 ×1.25；噩梦血量 ×1.5 / 伤害 ×1.4 / 速度 ×1.15、得分 ×1.6；标准全部 ×1.0。
+- **设置与记忆**：菜单内提供「鼠标灵敏度 0.5–3.0」「主音量 0–100%」两个滑块与难度按钮，调整即时生效并写入 `localStorage`；历史最高分同样本地保存。
 
 ## 技术约束与实现
 
@@ -89,7 +92,7 @@ python3 -m http.server 8080
 | 交互 | Pointer Lock 鼠标视角（欧拉 `YXZ`、俯仰限幅、灵敏度倍率；不可用时自动降级自由鼠标）、WASD 平面移动、AABB 掩体碰撞（X/Z 分轴解算）、冲刺、跳跃（重力 15 m/s²）、右键 ADS 开镜（电磁炮 40° 专属倍率）、`1/2/3/Q` 三武器切换、`G` 投掷手雷、武器后坐/摆动/换弹动画 |
 | 命中 | `Raycaster.setFromCamera(NDC)` 对「环境网格 + 敌人组」求交：步枪打屏幕中心；霰弹枪按弹丸循环 8 条带随机散布（±0.06 NDC）的射线、逐弹丸结算伤害（可一枪多杀）；电磁炮先结算主目标 140 伤，再从主目标位置向 4.5 m 内最近至多 2 个其他敌机各跃迁 55 伤并绘制折线电弧与加色光柱；命中敌人的子网格后沿 `userData.enemy` 回溯到敌人实例 |
 | 特效 | 弹道曳光（`THREE.Line` 60 ms 淡出）、爆炸/火花粒子池、击杀冲击波环（`RingGeometry` + `AdditiveBlending`）、手雷爆炸冲击波球（`SphereGeometry` 加色混合 0.38 s 放大淡出）+ 引信频闪、枪口闪光贴片 + `PointLight` 瞬时光照、受伤红色渐晕、命中/击杀标记、toast 提示条；`#app canvas` 加 `saturate(1.12) contrast(1.04)` 后期滤镜 |
-| 状态 | `menu → playing ↔ paused → over` 状态机；`localStorage` 保存最高分 / 灵敏度 / 音量（读取均有异常保护） |
+| 状态 | `menu → playing ↔ paused → over` 状态机；`localStorage` 保存最高分 / 灵敏度 / 音量 / 难度（读取均有异常保护）；结算按得分映射 S/A/B/C 评级 |
 | 性能 | 复用几何体与材质、弹丸/粒子池化、`devicePixelRatio` 上限 2、`dt` 上限 50 ms 防掉帧穿透 |
 
 ## 目录结构
@@ -98,17 +101,17 @@ python3 -m http.server 8080
 web-fps-demo/
 ├── index.html               # 页面骨架 + HUD + 菜单/暂停/结算面板（含设置滑块）
 ├── styles.css               # UI 样式（霓虹 HUD、准星/ADS 态、toast、面板、设置）
-├── src/main.js              # 游戏主体（约 2000 行，含 14 个分区）
-├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（20 项，可直接运行）
+├── src/main.js              # 游戏主体（约 2150 行，含 14 个分区）
+├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（22 项，可直接运行）
 ├── vendor/three.module.min.js  # Three.js r160（MIT，本地化）
 ├── docs/
 │   ├── 首轮构建Prompt.md      # 可直接交给模型的首轮构建 Prompt（报名附件）
 │   ├── 项目证明与经历.md        # 项目说明 / 排查过的缺陷
-│   ├── 多轮Prompt迭代记录.md    # R1–R10 十轮 Prompt 驱动迭代轨迹
+│   ├── 多轮Prompt迭代记录.md    # R1–R11 十一轮 Prompt 驱动迭代轨迹
 │   ├── 试标准备.md            # 试标预演提纲与交付清单
 │   ├── 报名要求对照与核验指引.md  # 四条报名要求逐条对照 + 核验命令
 │   ├── NEON_RANGE_作品集.pdf   # 4 页图文作品集（含实机截图）
-│   ├── smoke-test.md        # 自动化冒烟测试记录（20 项）
+│   ├── smoke-test.md        # 自动化冒烟测试记录（22 项）
 │   ├── screenshot-menu.png
 │   ├── screenshot-combat.png
 │   ├── screenshot-ads.png
@@ -118,7 +121,8 @@ web-fps-demo/
 │   ├── screenshot-grenade.png
 │   ├── screenshot-bomber.png
 │   ├── screenshot-radar.png
-│   └── screenshot-railgun.png
+│   ├── screenshot-railgun.png
+│   └── screenshot-rank.png
 ├── LICENSE                  # MIT
 └── README.md
 ```
@@ -160,11 +164,13 @@ __neonRangeTest.throwGrenade();             // 投掷手雷（返回 true/false�
 __neonRangeTest.grenadeAt(x, z, 0.2);       // 在 (x,z) 放置一枚指定引信的手雷（测范围伤害）
 __neonRangeTest.spawnEnemyAt('bomber', 0, 11); // 在指定坐标生成敌人（测自爆机/殉爆连锁）
 __neonRangeTest.aimShoot(x, y, z);         // 同帧对准坐标并开火（测单发精确命中/连锁电弧）
+__neonRangeTest.setDifficulty('veteran');   // 切换难度（'normal' | 'veteran' | 'nightmare'）
+__neonRangeTest.rankFor(4000);              // 按得分返回评级字母（'S' | 'A' | 'B' | 'C'）
 __neonRangeTest.dropPickup();               // 在玩家脚下生成医疗包
 __neonRangeTest.startWaveNow(n);            // 直接跳到第 n 波
 ```
 
-最近一次记录见 `docs/smoke-test.md`：20 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、双武器切换/独立弹药/霰弹 8 弹丸命中/霰弹换弹、首领血条/受击方向/波间倒计时、手雷就绪/冷却/拒绝二次投掷/引信范围伤害、自爆机近身自爆/击毁殉爆连锁、第 4 波编成、战术雷达像素与敌机计数、电磁炮切枪/连锁电弧双杀/40° 开镜、控制台零报错）；完整脚本见 `tests/smoke_test.py`（`python3 tests/smoke_test.py` 即可复跑）。十轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
+最近一次记录见 `docs/smoke-test.md`：22 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、双武器切换/独立弹药/霰弹 8 弹丸命中/霰弹换弹、首领血条/受击方向/波间倒计时、手雷就绪/冷却/拒绝二次投掷/引信范围伤害、自爆机近身自爆/击毁殉爆连锁、第 4 波编成、战术雷达像素与敌机计数、电磁炮切枪/连锁电弧双杀/40° 开镜、难度倍率与持久化、战斗评级阈值与结算徽章、控制台零报错）；完整脚本见 `tests/smoke_test.py`（`python3 tests/smoke_test.py` 即可复跑）。十一轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
 
 ## 说明
 
@@ -176,4 +182,4 @@ __neonRangeTest.startWaveNow(n);            // 直接跳到第 n 波
 - **画面风格为何是几何霓虹风**：本项目严格遵循「不使用外部 GLB 模型、贴图、音频文件」的约束——枪械 / 双手前臂 / 无人机 / 医疗包 / 掩体全部由 Three.js 基础几何体拼装，贴图全部由 Canvas2D 运行时绘制，音效全部由 Web Audio 实时合成，因此视觉上呈现为低多边形霓虹几何风，而不是写实贴图风。
 - **截图为何偏暗、帧率偏低**：截图由无显卡的云主机以 headless Chromium + SwiftShader 软件渲染生成（约 20–36 FPS，`dt` 被钳制在 50 ms）；游戏内已把曝光（`toneMappingExposure 1.35`）与灯光调亮，真实桌面浏览器（GPU 硬件加速）下画面更亮、更流畅。
 - **运行环境**：面向桌面浏览器（Chrome / Edge / Firefox），使用 Pointer Lock（鼠标锁定）与 WebGL；指针锁定不可用时自动降级为自由鼠标模式（降级后光标停在屏幕边缘时需稍微回移，推荐桌面浏览器直接打开以获最佳体验）；手机浏览器未适配触控，请用电脑打开在线试玩。
-- **项目周期说明**：项目为 2026-12-16 当天完成的多轮迭代（R1 基础版 → R2 完整版 v2 → R3 画质补强 → R4 完成度补强 → R5 双武器 → R6 战斗 HUD 补全 → R7 战术手雷 → R8 自爆机 → R9 战术雷达 → R10 ARC 电磁炮），全部提交记录（`git log`）、测试记录与实机截图均在公开仓库中可核验。
+- **项目周期说明**：项目为 2026-12-16 当天完成的多轮迭代（R1 基础版 → R2 完整版 v2 → R3 画质补强 → R4 完成度补强 → R5 双武器 → R6 战斗 HUD 补全 → R7 战术手雷 → R8 自爆机 → R9 战术雷达 → R10 ARC 电磁炮 → R11 难度与评级），全部提交记录（`git log`）、测试记录与实机截图均在公开仓库中可核验。
