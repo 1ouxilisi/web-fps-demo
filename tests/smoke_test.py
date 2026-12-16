@@ -206,8 +206,57 @@ def main():
         check("13 双武器：1/2 切枪、独立弹药（步枪 30 / 霰弹 6）、8 弹丸命中扣血、霰弹换弹回满、切回步枪保留 30",
               ok, f"e0 hp {e0['hp']}→{e0_hp_now} shotgunAmmo {st1['ammo']}→{st2['ammo']}→{st3['ammo']} back={st4['weapon']}/{st4['ammo']}")
 
-        # 14. 控制台零报错
-        check("14 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+        # 14. R6 HUD：波间倒计时 / 首领血条 / 受击方向指示
+        page.evaluate("() => { const t = window.__neonRangeTest; t.teleport(0, 14); t.setView(0, 0); t.startWithoutPointerLock(); }")
+        time.sleep(0.25)
+        nxt = page.evaluate("() => ({ hidden: document.querySelector('#wave-next').classList.contains('hidden'), text: document.querySelector('#wave-next').textContent })")
+        ok_countdown_show = (not nxt["hidden"]) and "下一波" in nxt["text"]
+        st = wait_for(page, lambda s: s["wave"] == 1 and s["enemies"] == 3, 60)
+        nxt_hidden_after = page.evaluate("() => document.querySelector('#wave-next').classList.contains('hidden')")
+        # 首领血条
+        page.evaluate("() => window.__neonRangeTest.startWaveNow(5)")
+        wait_for(page, lambda s: s["wave"] == 5 and s["enemies"] == 7, 30)
+        time.sleep(0.4)
+        b0 = page.evaluate("""() => ({
+            hidden: document.querySelector('#boss-bar').classList.contains('hidden'),
+            text: document.querySelector('#boss-hp-text').textContent,
+            width: document.querySelector('#boss-fill').style.width
+        })""")
+        info = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        oi = next(i for i, e in enumerate(info) if e["type"] == "overlord")
+        page.evaluate("(i) => window.__neonRangeTest.damageEnemy(i, 360)", oi)
+        time.sleep(0.5)
+        b1 = page.evaluate("""() => ({
+            text: document.querySelector('#boss-hp-text').textContent,
+            width: document.querySelector('#boss-fill').style.width
+        })""")
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        time.sleep(0.6)
+        b_hidden = page.evaluate("() => document.querySelector('#boss-bar').classList.contains('hidden')")
+        boss_ok = (not b0["hidden"]) and b0["text"] == "720 / 720" and b0["width"].startswith("100") \
+                  and b1["text"] == "360 / 720" and 48.0 <= float(b1["width"].rstrip("%")) <= 52.0 and b_hidden
+        # 受击方向指示：面向 -z 时，正右方 (x=10,z=14) 来袭 → 指示器顺时针 90°
+        hp_before = S(page)["hp"]
+        page.evaluate("() => { window.__neonRangeTest.setView(0, 0); window.__neonRangeTest.hurtFrom(5, 10, 14); }")
+        page.evaluate("() => window.__neonRangeTest.hurtFrom(5, 10, 14)") if False else None
+        time.sleep(0.3)
+        dd = page.evaluate("() => ({ show: document.querySelector('#dmg-dir').classList.contains('show'), tf: document.querySelector('#dmg-dir').style.transform, hp: window.__neonRangeTest.state().hp })")
+        import re as _re
+        _m = _re.search(r"rotate\((-?[0-9.]+)deg\)", dd["tf"])
+        _deg = float(_m.group(1)) if _m else -999.0
+        dd_ok = dd["show"] and abs(_deg - 90.0) < 0.6 and dd["hp"] == hp_before - 5
+        for _ in range(90):
+            shown = page.evaluate("() => document.querySelector('#dmg-dir').classList.contains('show')")
+            if not shown:
+                break
+            time.sleep(0.25)
+        dd_hidden = not page.evaluate("() => document.querySelector('#dmg-dir').classList.contains('show')")
+        check("14 R6 HUD：波间倒计时显示/隐藏、首领血条 720→360 实时更新并清场隐藏、受击方向指示 rotate(90deg) 且超时淡出",
+              ok_countdown_show and nxt_hidden_after and boss_ok and dd_ok and dd_hidden,
+              f"countdown {nxt['text']}→hidden={nxt_hidden_after}; boss {b0['text']}→{b1['text']}({b1['width']})→hidden={b_hidden}; dmg {dd['tf']} show={dd['show']}→hidden={dd_hidden}")
+
+        # 15. 控制台零报错
+        check("15 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
 
         browser.close()
 

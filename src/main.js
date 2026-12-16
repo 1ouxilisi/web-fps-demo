@@ -641,6 +641,7 @@ let nextWaveAt = 1.2;
 let score = 0, kills = 0, shots = 0, hits = 0;
 let lastHurt = -99;
 let dmgFlash = 0;
+let dmgDirT = 0;            // 受击方向指示剩余时间（秒）
 let flashTimer = 0;
 let bannerTimer = 0;
 let hitMarkT = 0;
@@ -845,13 +846,23 @@ function startWave(n) {
   showBanner(`第 ${n} 波 · 敌人 × ${comp.length}${boss}`);
 }
 
-function hurt(n) {
+function hurt(n, src) {
   if (state !== 'playing') return;
   player.hp -= n;
   lastHurt = time;
   dmgFlash = Math.min(1, dmgFlash + 0.65);
   shake = Math.min(0.07, shake + 0.04);
   sfx.hurt();
+  if (src && src.x !== undefined) {
+    // 受击方向指示：以相机朝向为「上」，计算来袭方向相对屏幕的夹角（顺时针为正）
+    const dx = src.x - player.pos.x, dz = src.z - player.pos.z;
+    const fwd = dx * (-Math.sin(yaw)) + dz * (-Math.cos(yaw));
+    const right = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    const deg = Math.atan2(right, fwd) * 180 / Math.PI;
+    $('dmg-dir').style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    $('dmg-dir').classList.add('show');
+    dmgDirT = 0.9;
+  }
   if (player.hp <= 0) { player.hp = 0; gameOver(); }
 }
 
@@ -919,6 +930,26 @@ function updateHud() {
   $('ammo-box').classList.toggle('reloading', reloading);
   $('ammo-box').classList.toggle('low-ammo', ammo <= def.lowAmmo && !reloading);
   $('reload-fill').style.width = reloading ? Math.round(clamp(1 - (reloadEnd - time) / def.reload, 0, 1) * 100) + '%' : '0%';
+
+  // 首领血条（场上存在存活 overlord 时显示）
+  const boss = enemies.find((e) => e.type === 'overlord' && !e.dead);
+  const bossEl = $('boss-bar');
+  if (boss) {
+    bossEl.classList.remove('hidden');
+    $('boss-fill').style.width = clamp((boss.hp / boss.maxHp) * 100, 0, 100).toFixed(1) + '%';
+    $('boss-hp-text').textContent = Math.max(0, Math.ceil(boss.hp)) + ' / ' + boss.maxHp;
+  } else {
+    bossEl.classList.add('hidden');
+  }
+
+  // 波间倒计时
+  const nextEl = $('wave-next');
+  if (state === 'playing' && waveState === 'intermission' && nextWaveAt > time) {
+    nextEl.classList.remove('hidden');
+    $('wave-next-t').textContent = Math.max(0, nextWaveAt - time).toFixed(1);
+  } else {
+    nextEl.classList.add('hidden');
+  }
 }
 
 /* ============================================================
@@ -948,7 +979,8 @@ function resetGame() {
   ammo = WEAPON_DEFS.rifle.mag; reloading = false; lastShot = -1; firing = false; applyWeaponVisual();
   time = 0; wave = 0; waveState = 'intermission'; nextWaveAt = 1.2;
   score = 0; kills = 0; shots = 0; hits = 0; lastHurt = -99;
-  dmgFlash = 0; flashTimer = 0; bannerTimer = 0; hitMarkT = 0;
+  dmgFlash = 0; dmgDirT = 0; flashTimer = 0; bannerTimer = 0; hitMarkT = 0;
+  $('dmg-dir').classList.remove('show');
   muzzleFlash.visible = false; flashLight.intensity = 0;
   $('damage-vignette').style.opacity = '0';
   $('hitmarker').classList.remove('show');
@@ -1173,7 +1205,7 @@ function update(dt) {
     p.mesh.position.addScaledVector(p.vel, dt);
     p.life -= dt;
     const hitPlayer = distPointToSegment(_playerCenter, p.prev, p.mesh.position) < 0.6;
-    if (hitPlayer) { hurt(p.dmg); }
+    if (hitPlayer) { hurt(p.dmg, p.mesh.position); }
     if (hitPlayer || p.life <= 0 || p.mesh.position.y < 0.05 || Math.abs(p.mesh.position.x) > 20 || Math.abs(p.mesh.position.z) > 20) {
       scene.remove(p.mesh);
       projectiles.splice(i, 1);
@@ -1238,6 +1270,7 @@ function update(dt) {
   }
   dmgFlash *= Math.exp(-dt * 4);
   $('damage-vignette').style.opacity = dmgFlash.toFixed(3);
+  if (dmgDirT > 0) { dmgDirT -= dt; if (dmgDirT <= 0) $('dmg-dir').classList.remove('show'); }
 
   if (hitMarkT > 0) { hitMarkT -= dt; if (hitMarkT <= 0) $('hitmarker').classList.remove('show'); }
   if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('wave-banner').classList.remove('show'); }
@@ -1286,6 +1319,8 @@ window.__neonRangeTest = {
   shoot() { firing = true; tryShoot(); firing = false; },
   killAll() { for (const e of enemies.slice()) killEnemy(e); },
   hurt(n) { hurt(n); },
+  hurtFrom(n, sx, sz) { hurt(n, { x: sx, z: sz }); },
+  damageEnemy(i, n) { const e = enemies[i]; if (e) { e.hp -= n; if (e.hp <= 0) killEnemy(e); } },
   state() {
     return { state, wave, waveState, score, kills, shots, hits, hp: player.hp, ammo, enemies: enemies.length, projectiles: projectiles.length,
       x: player.pos.x, z: player.pos.z, combo, pickups: pickups.length, jumpY: +jumpY.toFixed(2), ads: +adsLerp.toFixed(2), fov: Math.round(camera.fov), reloading,
