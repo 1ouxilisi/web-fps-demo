@@ -331,8 +331,36 @@ def main():
         check("18 战术雷达：200×200 canvas 有像素绘制、第 1 波 3 架敌机时雷达计数=3、清场后归零",
               ok_r, f"painted={radar.get('painted')} count={radar.get('count')}→{st2['radarEnemies']} enemies {st['enemies']}→{st2['enemies']}")
 
-        # 19. 控制台零报错
-        check("19 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+        # 19. R10 第三把武器 ARC 电磁炮：切枪 / 单发 140 伤 + 连锁电弧 / 独立弹药与 40° 开镜
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        wait_for(page, lambda s: s["enemies"] == 3, 40)
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        time.sleep(0.3)
+        k0 = S(page)["kills"]
+        page.evaluate("() => { const t = window.__neonRangeTest; t.spawnEnemyAt('scout', 0, 8); t.spawnEnemyAt('scout', 2.2, 8); }")
+        time.sleep(0.3)
+        page.evaluate("() => window.__neonRangeTest.switchWeapon('rail')")
+        time.sleep(0.25)
+        st_rail = S(page)
+        rail_name = page.evaluate("() => document.querySelector('#weapon-name').textContent")
+        e0 = page.evaluate("() => window.__neonRangeTest.enemyInfo()[0]")
+        page.evaluate("([x,y,z]) => window.__neonRangeTest.aimShoot(x, y, z)", [e0["x"], e0["y"], e0["z"]])
+        st_after = wait_for(page, lambda s: s["kills"] >= k0 + 2 and s["enemies"] == 0, 20)
+        time.sleep(0.2)
+        st_after = S(page)
+        # 40° 开镜（电磁炮专属倍率）
+        page.evaluate("() => window.__neonRangeTest.setAds(true)")
+        st_ads = wait_for(page, lambda s: s["ads"] >= 0.98, 20)
+        fov_rail = st_ads["fov"]
+        page.evaluate("() => window.__neonRangeTest.setAds(false)")
+        ok_rail = (st_rail["weapon"] == "rail" and st_rail["ammo"] == 5 and rail_name == "电磁炮"
+                   and st_after["ammo"] == 4 and st_after["kills"] == k0 + 2 and st_after["enemies"] == 0
+                   and fov_rail in (39, 40, 41))
+        check("19 ARC 电磁炮：切枪→电磁炮/5发、单发击杀主目标并经电弧连锁带走 2.2m 外第二架（kills+2）、开镜 FOV→40°",
+              ok_rail, f"weapon={st_rail['weapon']}/{st_rail['ammo']} name={rail_name} kills {k0}→{st_after['kills']} autoAmmo={st_after['ammo']} enemies={st_after['enemies']} adsFov={fov_rail}")
+
+        # 20. 控制台零报错
+        check("20 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
 
         browser.close()
 
