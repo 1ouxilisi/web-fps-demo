@@ -121,7 +121,9 @@ def main():
               after["ammo"] == 29 and after["shots"] == before["shots"] + 1 and rl and st["ammo"] == 30 and not st["reloading"],
               f"ammo {before['ammo']}→{after['ammo']}→{st['ammo']} reloading={rl}")
 
-        # 7. 受伤 + 医疗包 +25
+        # 7. 受伤 + 医疗包 +25（先重开一局，避开第 1 波敌机射击干扰，保证断言稳定）
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        time.sleep(0.15)
         h0 = S(page)["hp"]
         page.evaluate("() => window.__neonRangeTest.hurt(30)")
         time.sleep(0.2)
