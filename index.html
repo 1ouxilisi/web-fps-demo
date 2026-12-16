@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>NEON RANGE · 浏览器 3D FPS 靶场</title>
+  <meta name="description" content="纯前端 3D FPS 靶场：Three.js + WebGL + Web Audio，所有贴图/模型/音效均由代码生成。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%2305070f%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27none%27 stroke=%27%2322d3ee%27 stroke-width=%273%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%272%27 fill=%27%2322d3ee%27/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden" aria-hidden="true">
+    <div id="topbar">
+      <div class="stat"><span class="k">WAVE</span><span id="wave">1</span></div>
+      <div class="stat"><span class="k">SCORE</span><span id="score">0</span></div>
+      <div class="stat"><span class="k">KILLS</span><span id="kills">0</span></div>
+    </div>
+
+    <div id="crosshair">
+      <i class="ch-dot"></i>
+      <i class="ch-line t"></i>
+      <i class="ch-line r"></i>
+      <i class="ch-line b"></i>
+      <i class="ch-line l"></i>
+    </div>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+
+    <div id="health-box">
+      <div class="hl">HP</div>
+      <div id="hp-bar"><div id="hp-fill"></div></div>
+      <div id="hp-text">100</div>
+    </div>
+
+    <div id="ammo-box">
+      <div id="ammo-main"><span id="ammo-text">30</span><span class="ammo-sep">/</span><span class="ammo-inf">∞</span></div>
+      <div id="ammo-hint">R 换弹</div>
+    </div>
+
+    <div id="wave-banner"></div>
+    <div id="damage-vignette"></div>
+    <div id="fps">-- FPS</div>
+  </div>
+
+  <!-- ============ Overlay panels ============ -->
+  <div id="overlay">
+    <!-- menu -->
+    <div class="panel" id="menu-panel">
+      <div class="tag">THREE.JS · WEBGL · WEB AUDIO</div>
+      <h1>NEON <em>RANGE</em></h1>
+      <p class="sub">一个纯前端 3D FPS 射击靶场：场景、贴图、武器、敌人、粒子、音效<strong>全部由代码生成</strong>，不加载任何外部模型 / 贴图 / 音频文件。</p>
+      <div class="controls">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移动</span></div>
+        <div><kbd>鼠标</kbd><span>瞄准</span></div>
+        <div><kbd>左键</kbd><span>射击</span></div>
+        <div><kbd>R</kbd><span>换弹</span></div>
+        <div><kbd>Shift</kbd><span>冲刺</span></div>
+        <div><kbd>Esc</kbd><span>暂停</span></div>
+      </div>
+      <button class="btn" id="start-btn">开始作战</button>
+      <div class="fine">点击后浏览器会锁定鼠标指针；可用 Esc 退出锁定并暂停</div>
+    </div>
+
+    <!-- paused -->
+    <div class="panel hidden" id="pause-panel">
+      <div class="tag">PAUSED</div>
+      <h1>已<em>暂停</em></h1>
+      <p class="sub">鼠标已解锁。点击下面的按钮重新锁定指针继续战斗。</p>
+      <button class="btn" id="resume-btn">继续作战</button>
+      <button class="btn ghost" id="restart-from-pause">重新开始</button>
+    </div>
+
+    <!-- game over -->
+    <div class="panel hidden" id="over-panel">
+      <div class="tag">MISSION FAILED</div>
+      <h1>防<em>线失守</em></h1>
+      <p class="sub" id="over-sub">你在第 1 波倒下了。</p>
+      <div class="result">
+        <div><span>得分</span><b id="final-score">0</b></div>
+        <div><span>击杀</span><b id="final-kills">0</b></div>
+        <div><span>命中率</span><b id="final-acc">0%</b></div>
+        <div><span>坚持到</span><b id="final-wave">1</b></div>
+      </div>
+      <button class="btn" id="again-btn">再来一局</button>
+    </div>
+  </div>
+
+  <div id="gpu-warning" class="hidden">当前浏览器环境不支持 WebGL，请换用桌面版 Chrome / Edge 打开。</div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
