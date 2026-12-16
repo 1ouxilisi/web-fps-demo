@@ -311,8 +311,28 @@ def main():
         page.evaluate("() => window.__neonRangeTest.killAll()")
         time.sleep(0.4)
 
-        # 18. 控制台零报错
-        check("18 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+        # 18. R9 战术雷达：canvas 存在且有像素绘制、敌机光点数与场上敌机一致
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        st = wait_for(page, lambda s: s["enemies"] == 3 and s["radarEnemies"] == 3, 40)
+        time.sleep(0.3)
+        radar = page.evaluate("""() => {
+            const c = document.querySelector('#radar');
+            if (!c) return { exists: false };
+            const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let painted = 0;
+            for (let i = 3; i < d.length; i += 4) if (d[i] > 0) painted++;
+            return { exists: true, w: c.width, h: c.height, painted, count: document.querySelector('#radar-count').textContent,
+                     title: document.querySelector('#radar-title').textContent };
+        }""")
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        st2 = wait_for(page, lambda s: s["radarEnemies"] == 0, 20)
+        ok_r = (radar["exists"] and radar["w"] == 200 and radar["h"] == 200 and radar["painted"] > 5000 and radar["count"] == "3"
+                and st["radarEnemies"] == 3 and st2["radarEnemies"] == 0)
+        check("18 战术雷达：200×200 canvas 有像素绘制、第 1 波 3 架敌机时雷达计数=3、清场后归零",
+              ok_r, f"painted={radar.get('painted')} count={radar.get('count')}→{st2['radarEnemies']} enemies {st['enemies']}→{st2['enemies']}")
+
+        # 19. 控制台零报错
+        check("19 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
 
         browser.close()
 

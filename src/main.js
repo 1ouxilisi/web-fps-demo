@@ -1035,7 +1035,88 @@ function flashHitMarker(isKill) {
   $('hitmarker').classList.add('show');
 }
 
+/* ---------- R9：战术雷达（Canvas2D，随玩家朝向旋转，上方=面朝方向） ---------- */
+const radarCanvas = $('radar');
+const radarCtx = radarCanvas.getContext('2d');
+const RADAR_SIZE = 200, RADAR_C = RADAR_SIZE / 2, RADAR_R = 86, RADAR_RANGE = 19;
+let radarEnemyCount = 0;
+const RADAR_COLORS = { scout: '#22d3ee', gunner: '#f59e0b', heavy: '#a855f7', bomber: '#ef4444', overlord: '#facc15' };
+
+function radarPoint(wx, wz) {
+  const ox = wx - player.pos.x, oz = wz - player.pos.z;
+  // 本地坐标：f = 面朝方向分量，r = 右手方向分量
+  const f = ox * (-Math.sin(yaw)) + oz * (-Math.cos(yaw));
+  const r = ox * Math.cos(yaw) - oz * Math.sin(yaw);
+  let px = r / RADAR_RANGE * RADAR_R, py = -f / RADAR_RANGE * RADAR_R;
+  const len = Math.hypot(px, py), edge = len > RADAR_R - 5;
+  if (len > RADAR_R - 5) { px *= (RADAR_R - 5) / (len || 1); py *= (RADAR_R - 5) / (len || 1); }
+  return [RADAR_C + px, RADAR_C + py, edge];
+}
+
+function drawRadar() {
+  if (!radarCtx) return;
+  const ctx = radarCtx;
+  radarEnemyCount = enemies.length;
+  ctx.clearRect(0, 0, RADAR_SIZE, RADAR_SIZE);
+  ctx.fillStyle = 'rgba(5, 16, 26, 0.72)';
+  ctx.beginPath(); ctx.arc(RADAR_C, RADAR_C, RADAR_R + 2, 0, TAU); ctx.fill();
+  // 同心距离环（约 6.3m / 12.7m / 19m）与十字线
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.16)'; ctx.lineWidth = 1;
+  for (const k of [0.5, 1]) { ctx.beginPath(); ctx.arc(RADAR_C, RADAR_C, RADAR_R * k, 0, TAU); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(RADAR_C - RADAR_R, RADAR_C); ctx.lineTo(RADAR_C + RADAR_R, RADAR_C); ctx.moveTo(RADAR_C, RADAR_C - RADAR_R); ctx.lineTo(RADAR_C, RADAR_C + RADAR_R); ctx.stroke();
+  // 掩体轮廓（按玩家朝向旋转）
+  ctx.fillStyle = 'rgba(34, 211, 238, 0.13)';
+  for (const b of obstacles) {
+    const corners = [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]];
+    ctx.beginPath();
+    corners.forEach(([wx, wz], i) => { const [px, py] = radarPoint(wx, wz); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+    ctx.closePath(); ctx.fill();
+  }
+  // 医疗包（绿点）
+  for (const pk of pickups) {
+    const [px, py, edge] = radarPoint(pk.mesh.position.x, pk.mesh.position.z);
+    if (edge) continue;
+    ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(px, py, 2.1, 0, TAU); ctx.fill();
+  }
+  // 敌方弹丸（小橙点）
+  ctx.fillStyle = 'rgba(255, 138, 76, 0.85)';
+  for (const p of projectiles) {
+    const [px, py, edge] = radarPoint(p.mesh.position.x, p.mesh.position.z);
+    if (edge) continue;
+    ctx.beginPath(); ctx.arc(px, py, 1.3, 0, TAU); ctx.fill();
+  }
+  // 敌机光点：颜色与本体环一致，超出量程贴边显示；首领加大并脉动
+  for (const e of enemies) {
+    if (e.dead) continue;
+    const [px, py, edge] = radarPoint(e.obj.position.x, e.obj.position.z);
+    const col = RADAR_COLORS[e.type] || '#ef4444';
+    ctx.globalAlpha = edge ? 0.45 : 1;
+    if (e.type === 'overlord') {
+      const pulse = 1 + Math.abs(Math.sin(time * 4)) * 0.35;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, 5.4 * pulse, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.8)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(px, py, 8 * pulse, 0, TAU); ctx.stroke();
+    } else if (e.type === 'bomber') {
+      const pulse = 0.85 + Math.abs(Math.sin(time * 10 + e.phase)) * 0.5;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, 3.3 * pulse, 0, TAU); ctx.fill();
+    } else {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, 3.1, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 玩家：中心朝上的青色三角
+  ctx.fillStyle = '#9ff3ff';
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(RADAR_C, RADAR_C - 9); ctx.lineTo(RADAR_C + 6, RADAR_C + 6); ctx.lineTo(RADAR_C, RADAR_C + 3); ctx.lineTo(RADAR_C - 6, RADAR_C + 6); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  $('radar-count').textContent = String(enemies.length);
+}
+
 function updateHud() {
+  drawRadar();
   const def = WEAPON_DEFS[curWeapon];
   $('weapon-name').textContent = def.name;
   $('wave').textContent = wave;
@@ -1507,7 +1588,7 @@ window.__neonRangeTest = {
     return { state, wave, waveState, score, kills, shots, hits, hp: player.hp, ammo, enemies: enemies.length, projectiles: projectiles.length,
       x: player.pos.x, z: player.pos.z, combo, pickups: pickups.length, jumpY: +jumpY.toFixed(2), ads: +adsLerp.toFixed(2), fov: Math.round(camera.fov), reloading,
       weapon: curWeapon, rifleAmmo: curWeapon === 'rifle' ? ammo : ammoBy.rifle, shotgunAmmo: curWeapon === 'shotgun' ? ammo : ammoBy.shotgun,
-      grenadeCd: +grenadeCd.toFixed(2), grenades: grenades.length };
+      grenadeCd: +grenadeCd.toFixed(2), grenades: grenades.length, radarEnemies: radarEnemyCount };
   },
   teleport(x, z) { player.pos.set(x, 0, z); },
   setView(y, p) { yaw = y; pitch = p; },

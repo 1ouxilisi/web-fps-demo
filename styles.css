@@ -272,3 +272,9 @@ body.fallback-look #app canvas { cursor: crosshair; }
 #grenade-fill { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff8a3c, #ffd166); box-shadow: 0 0 8px rgba(255, 159, 67, 0.85); }
 #grenade-box.cooling { opacity: 0.72; }
 #grenade-box.cooling #grenade-state { color: #9fb4c2; text-shadow: none; }
+
+/* ---------------- R9：战术雷达小地图 ---------------- */
+#radar-wrap { position: absolute; left: 24px; top: 20px; width: 156px; padding: 8px 8px 7px; border-radius: 12px; background: rgba(4, 12, 22, 0.55); border: 1px solid rgba(34, 211, 238, 0.28); backdrop-filter: blur(4px); box-shadow: 0 0 18px rgba(34, 211, 238, 0.1); }
+#radar-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 10px; letter-spacing: 0.24em; color: #5fb6cf; }
+#radar-count { letter-spacing: 0.08em; color: #9ff3ff; font-size: 11px; }
+#radar { display: block; width: 140px; height: 140px; border-radius: 8px; }
