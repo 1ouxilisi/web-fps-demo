@@ -11,6 +11,7 @@
 | R3 | 诊断「画面暗、场景空、枪模简」→ 画质补强 | v3：星空穹顶 / 霓虹灯牌 / 枪械 5 新件 / 镜头震动 / 换弹进度条 | `1fff537` |
 | R4 | 诊断「缺首领、缺击杀特效、缺后期」→ 完成度补强 | v3.1：第 5/10/15… 波首领 overlord（5 连发）/ 击杀冲击波环 / 画面滤镜 | `783403a` |
 | R5 | 诊断「只有一把武器，中后期缺战术变化」→ 双武器系统 | v3.2：泵动霰弹枪（6 发 / 8 弹丸 / 13 伤每丸）+ 1/2/Q 切枪 + 独立弹药 + 独立枪模与音效；14 项测试脚本入库 | `a10caac` |
+| R6 | 诊断「缺少 Boss 血条、受击来向、波间节奏提示」→ 战斗 HUD 补全 | v3.3：首领血条（实时刷新/清场隐藏）+ 受击方向红弧（按相机 yaw 计算，0.9s 淡出）+ 波间倒计时；测试 15 项 | `4146025` |
 
 ---
 
@@ -123,14 +124,37 @@
 
 ---
 
+## R6 · 战斗 HUD 补全：首领血条、受击方向、波间倒计时
+
+**问题诊断（对照 3A FPS 的界面完成度）**
+1. 第 5 波首领只有 1.9 倍体型区分，没有血条——玩家无法判断还要打多久，Boss 战压迫感不足；
+2. 只有受伤红晕，不知道子弹从哪个方向来——缺少 FPS 标配的受击方向指示；
+3. 清完一波后只能干等 2.6 秒，没有「下一波还有多久」的节奏提示。
+
+**下达给模型的 Prompt（R6 原文）**
+```text
+给 NEON RANGE 补全战斗 HUD，保持零外部素材、不破坏 15 项既有断言与全部原数值：
+1) 首领血条 #boss-bar（位于顶栏下方居中，宽 min(560px, 58vw)）：标题「⚠ 首领机 · OVERLORD」（金色发光）；#boss-track 轨道内 #boss-fill 橙红→金黄渐变；下方数值 #boss-hp-text「当前 / 最大」。updateHud 每帧查找存活的 overlord：存在则显示、宽度 = hp/maxHp、数值向上取整；不存在或死亡/清场则加 hidden 隐藏。
+2) 受击方向指示 #dmg-dir：屏幕正中 240×240 圆环只保留上边一段红色弧（border-top-color 红 + drop-shadow 发光）。hurt(n, src) 第二参数带来源坐标时：dx/dz = 来源−玩家；fwd = dx·(−sin yaw) + dz·(−cos yaw)，right = dx·cos yaw − dz·sin yaw；deg = atan2(right, fwd)·180/π；设置 #dmg-dir transform: rotate(deg)、加 show 类，dmgDirT=0.9s，每帧递减到 0 移除 show。敌方弹丸命中调用改为 hurt(p.dmg, p.mesh.position)；resetGame 清零并隐藏。
+3) 波间倒计时 #wave-next（底部居中）：state==='playing' 且 waveState==='intermission' 且 nextWaveAt>time 时显示「下一波 x.xs」（保留 1 位小数），开波后隐藏。
+4) 测试钩子新增 hurtFrom(n, sx, sz) 与 damageEnemy(i, n)。测试脚本新增第 14 项：重开后休整期倒计时可见、第 1 波开战后隐藏；第 5 波血条 720/720→扣 360 后 360/720 且宽度≈50%→清场隐藏；setView(0,0) 后 hurtFrom(5,10,14) 指示器 rotate(90deg)、HP−5、约 0.9s(游戏时) 后隐藏；全量 15 项通过、控制台零报错；截 docs/screenshot-boss-hud.png。
+```
+
+**模型产出**：`#boss-bar/#boss-fill/#boss-hp-text`、`#dmg-dir`、`#wave-next` DOM 与 CSS；`hurt(n, src)` 方向角计算与 `dmgDirT` 计时；`updateHud` 首领血条与倒计时逻辑；测试钩子 `hurtFrom` / `damageEnemy`；`tests/smoke_test.py` 扩至 15 项。
+
+**验证结果**：`tests/smoke_test.py` **15/15 PASS**（倒计时 1.1s→hidden；血条 720→360 50%→hidden；指示 rotate(90deg) show→hidden）、控制台零报错；截图 `docs/screenshot-boss-hud.png`。**提交 `4146025`**。
+
+---
+
 ## 轨迹可核验方式
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
 git show --stat 783403a     # R4 改了什么
 git show --stat a10caac     # R5 改了什么
+git show --stat 4146025     # R6 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。

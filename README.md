@@ -10,6 +10,7 @@
 ![ads](docs/screenshot-ads.png)
 ![boss](docs/screenshot-boss.png)
 ![shotgun](docs/screenshot-shotgun.png)
+![boss-hud](docs/screenshot-boss-hud.png)
 
 ## 快速开始
 
@@ -53,6 +54,7 @@ python3 -m http.server 8080
   敌人血量每波 +5%；敌方弹丸伤害随波次 +1（上限 +5）；第 5 波为 7 架（1 overlord + 2 gunner + 4 scout）。弹丸用「上一帧位置→当前位置」线段到玩家的扫掠距离判定命中，低帧率不隧穿。
 - **连击计分**：3.2 秒内连续击杀，连击 ×2 / ×3 / ×4（封顶 ×4），屏幕中部弹出「连击 ×N +分数」，HUD 顶部显示当前 COMBO。
 - **击杀冲击波**：击杀瞬间以敌人环色生成朝向相机的扩散环（0.45 s 内放大 5.6 倍并淡出）。
+- **战斗 HUD 反馈**：场上存在首领时顶部显示**首领血条**（名称 + 橙金渐变血量条 + `当前/最大` 数值，受击实时刷新，清场自动隐藏）；被敌方弹丸命中时屏幕中央出现**受击方向红弧**指向来袭方向（相对相机朝向旋转，0.9 s 淡出）并叠加红色渐晕与镜头震动；波次休整期底部显示**下一波倒计时**。
 - **医疗包掉落**：击杀时若玩家未满血，28% 概率掉落绿色医疗包（存活 18 s），走近 1.15 m 自动拾取 +25 HP 并弹出「+25 HP」提示。
 - **双武器**：
 
@@ -73,6 +75,7 @@ python3 -m http.server 8080
 | 贴图 | **全部 Canvas2D 运行时绘制**：`floorTex`（网格地坪）、`wallTex`（墙板）、`crateTex`（掩体）、`flashTex`（枪口焰径向渐变）→ `THREE.CanvasTexture` |
 | 几何体 | 全部由 `BoxGeometry` / `CylinderGeometry` / `IcosahedronGeometry` / `TorusGeometry` / `SphereGeometry` / `PlaneGeometry` / `OctahedronGeometry` / `RingGeometry` 代码拼装：步枪 11 部件 + 霰弹枪 11 部件 + 手套/前臂、四种无人机（核心/环/眼/侧翼）、掩体、围墙、霓虹灯带、文字灯牌、医疗包、冲击波环 |
 | 音频 | **零音频文件**：`Sfx` 类用 Web Audio API 的 `OscillatorNode` + 噪声 `AudioBuffer` + `BiquadFilter` + 增益包络现场合成枪声、霰弹枪爆发、切枪、命中、击杀、敌人开火、受伤、换弹、空仓、脚步、拾取、波次开始与环境底噪（13 种音效） |
+| HUD | 波次/得分/击杀/连击顶栏、HP 条与数值、弹药与当前武器名、首领血条（`#boss-bar`）、受击方向指示（`#dmg-dir` 按相机 yaw 计算相对角度）、波间倒计时（`#wave-next`）、连击/拾取 toast、波次横幅、命中/击杀标记、低弹量红色警示、换弹进度条 |
 | 交互 | Pointer Lock 鼠标视角（欧拉 `YXZ`、俯仰限幅、灵敏度倍率；不可用时自动降级自由鼠标）、WASD 平面移动、AABB 掩体碰撞（X/Z 分轴解算）、冲刺、跳跃（重力 15 m/s²）、右键 ADS 开镜、`1/2/Q` 双武器切换、武器后坐/摆动/换弹动画 |
 | 命中 | `Raycaster.setFromCamera(NDC)` 对「环境网格 + 敌人组」求交：步枪打屏幕中心；霰弹枪按弹丸循环 8 条带随机散布（±0.06 NDC）的射线、逐弹丸结算伤害（可一枪多杀）；命中敌人的子网格后沿 `userData.enemy` 回溯到敌人实例 |
 | 特效 | 弹道曳光（`THREE.Line` 60 ms 淡出）、爆炸/火花粒子池、击杀冲击波环（`RingGeometry` + `AdditiveBlending`）、枪口闪光贴片 + `PointLight` 瞬时光照、受伤红色渐晕、命中/击杀标记、toast 提示条；`#app canvas` 加 `saturate(1.12) contrast(1.04)` 后期滤镜 |
@@ -86,7 +89,7 @@ web-fps-demo/
 ├── index.html               # 页面骨架 + HUD + 菜单/暂停/结算面板（含设置滑块）
 ├── styles.css               # UI 样式（霓虹 HUD、准星/ADS 态、toast、面板、设置）
 ├── src/main.js              # 游戏主体（约 1300 行，含 13 个分区）
-├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（14 项，可直接运行）
+├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（15 项，可直接运行）
 ├── vendor/three.module.min.js  # Three.js r160（MIT，本地化）
 ├── docs/
 │   ├── 首轮构建Prompt.md      # 可直接交给模型的首轮构建 Prompt（报名附件）
@@ -95,12 +98,13 @@ web-fps-demo/
 │   ├── 试标准备.md            # 试标预演提纲与交付清单
 │   ├── 报名要求对照与核验指引.md  # 四条报名要求逐条对照 + 核验命令
 │   ├── NEON_RANGE_作品集.pdf   # 4 页图文作品集（含实机截图）
-│   ├── smoke-test.md        # 自动化冒烟测试记录（14 项）
+│   ├── smoke-test.md        # 自动化冒烟测试记录（15 项）
 │   ├── screenshot-menu.png
 │   ├── screenshot-combat.png
 │   ├── screenshot-ads.png
 │   ├── screenshot-boss.png
-│   └── screenshot-shotgun.png
+│   ├── screenshot-shotgun.png
+│   └── screenshot-boss-hud.png
 ├── LICENSE                  # MIT
 └── README.md
 ```
@@ -135,11 +139,13 @@ __neonRangeTest.press(code, down);          // 模拟按键（如 'Space'）
 __neonRangeTest.setAds(on);                 // 开/关镜
 __neonRangeTest.reload();                   // 换弹
 __neonRangeTest.switchWeapon('shotgun');    // 切换武器（'rifle' | 'shotgun'）
+__neonRangeTest.hurtFrom(5, 10, 14);        // 从指定坐标方向受击（测受击方向指示）
+__neonRangeTest.damageEnemy(i, 360);        // 对第 i 个敌人造成伤害（测首领血条）
 __neonRangeTest.dropPickup();               // 在玩家脚下生成医疗包
 __neonRangeTest.startWaveNow(n);            // 直接跳到第 n 波
 ```
 
-最近一次记录见 `docs/smoke-test.md`：14 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、双武器切换/独立弹药/霰弹 8 弹丸命中/霰弹换弹、控制台零报错）；完整脚本见 `tests/smoke_test.py`（`python3 tests/smoke_test.py` 即可复跑）。五轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
+最近一次记录见 `docs/smoke-test.md`：15 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、双武器切换/独立弹药/霰弹 8 弹丸命中/霰弹换弹、首领血条/受击方向/波间倒计时、控制台零报错）；完整脚本见 `tests/smoke_test.py`（`python3 tests/smoke_test.py` 即可复跑）。六轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
 
 ## 说明
 
@@ -151,4 +157,4 @@ __neonRangeTest.startWaveNow(n);            // 直接跳到第 n 波
 - **画面风格为何是几何霓虹风**：本项目严格遵循「不使用外部 GLB 模型、贴图、音频文件」的约束——枪械 / 双手前臂 / 无人机 / 医疗包 / 掩体全部由 Three.js 基础几何体拼装，贴图全部由 Canvas2D 运行时绘制，音效全部由 Web Audio 实时合成，因此视觉上呈现为低多边形霓虹几何风，而不是写实贴图风。
 - **截图为何偏暗、帧率偏低**：截图由无显卡的云主机以 headless Chromium + SwiftShader 软件渲染生成（约 20–36 FPS，`dt` 被钳制在 50 ms）；游戏内已把曝光（`toneMappingExposure 1.35`）与灯光调亮，真实桌面浏览器（GPU 硬件加速）下画面更亮、更流畅。
 - **运行环境**：面向桌面浏览器（Chrome / Edge / Firefox），使用 Pointer Lock（鼠标锁定）与 WebGL；指针锁定不可用时自动降级为自由鼠标模式（降级后光标停在屏幕边缘时需稍微回移，推荐桌面浏览器直接打开以获最佳体验）；手机浏览器未适配触控，请用电脑打开在线试玩。
-- **项目周期说明**：项目为 2026-12-16 当天完成的多轮迭代（R1 基础版 → R2 完整版 v2 → R3 画质补强 → R4 完成度补强 → R5 双武器），全部提交记录（`git log`）、测试记录与实机截图均在公开仓库中可核验。
+- **项目周期说明**：项目为 2026-12-16 当天完成的多轮迭代（R1 基础版 → R2 完整版 v2 → R3 画质补强 → R4 完成度补强 → R5 双武器 → R6 战斗 HUD 补全），全部提交记录（`git log`）、测试记录与实机截图均在公开仓库中可核验。

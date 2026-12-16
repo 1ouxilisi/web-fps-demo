@@ -1,11 +1,11 @@
 # 自动化冒烟测试记录
 
 - 日期：2026-12-16
-- 版本：完整版 v3.2（三敌种 + 首领波 overlord / 双武器：脉冲步枪 + 泵动霰弹枪 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
+- 版本：完整版 v3.3（三敌种 + 首领波 overlord / 双武器：脉冲步枪 + 泵动霰弹枪 / 首领血条 / 受击方向指示 / 波间倒计时 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
 - 复现脚本：仓库 `tests/smoke_test.py`（`python3 tests/smoke_test.py [BASE_URL]`）
 - 环境：Linux VM · Python Playwright · Chromium headless（SwiftShader 软件渲染，约 20–36 FPS）
 - 窗口：1280 × 800；服务：`python3 -m http.server 8123`（仓库根目录）
-- 结果：**14 项全部通过，控制台零报错**（2026-12-16 晚 R5 复跑 14/14 PASS）
+- 结果：**15 项全部通过，控制台零报错**（2026-12-16 晚 R6 复跑 15/15 PASS）
 
 ## 测试步骤与结果
 
@@ -24,7 +24,8 @@
 | 11 | 进入第 5 波 | 1 overlord（HP 600×1.2=720）+ 2 gunner + 4 scout，共 7 架 | ✅ `['gunner','gunner','overlord','scout','scout','scout','scout']`，overlord maxHp=720 |
 | 12 | hurt(9999) 结算 | state=over、结算面板显示、最高分写 localStorage 并更新菜单显示 | ✅ `over-sub='你在第 3 波倒下了。 新纪录！'`、`neon_best=600`、`#best-score=600` |
 | 13 | 双武器（R5）：`switchWeapon('shotgun')` → 瞄准一架 scout 开火 → 换弹 → 切回步枪 | 切枪后 ammo=6、HUD 武器名「霰弹枪」；开火 shots+1、ammo=5、8 弹丸命中扣血/击杀；霰弹换弹 1.55 s(游戏时) 回满 6；切回步枪 ammo 仍 30 | ✅ `e0 hp 36→0`（散射命中击杀）、`shotgunAmmo 6→5→6`、`back=rifle/30` |
-| 14 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
+| 14 | R6 战斗 HUD：重开后休整期看倒计时 → 第 1 波开战后隐藏；`startWaveNow(5)` 看首领血条 → `damageEnemy(overlord,360)` → `killAll()`；`setView(0,0)` 后 `hurtFrom(5, 10, 14)` 模拟正右方来袭 | 倒计时显示「下一波 x.xs」并在开波后隐藏；血条 `720/720`（100%）→ `360/720`（50%）→ 清场隐藏；受击方向指示 `rotate(90deg)` 显示、HP −5、约 0.9s(游戏时) 后淡出 | ✅ 倒计时 1.1s→hidden；血条 720→360(50%)→hidden；指示 rotate(90deg) show→hidden |
+| 15 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
 
 > 说明：SwiftShader 软件渲染下帧率低，`dt` 被钳制在 50 ms，游戏内时间比墙钟慢，所以等待类断言全部用轮询 `state()` 的游戏内状态，而非固定 sleep。
 
@@ -83,6 +84,7 @@ with sync_playwright() as p:
 - `docs/screenshot-ads.png`：右键开镜态（FOV 56°、准星收起、全息环对准敌人）
 - `docs/screenshot-boss.png`：第 5 波首领来袭（overlord 金环 1.9 倍体型、横幅「第 5 波 · 敌人 × 7 · 首领来袭」）
 - `docs/screenshot-shotgun.png`：第 2 波手持泵动霰弹枪（橙色能量条枪模、HUD 武器名「霰弹枪」与 6 发弹药、切枪 toast）
+- `docs/screenshot-boss-hud.png`：第 5 波首领血条（390/720，约 54%）+ 右侧受击方向红弧 + 红色渐晕 + 首领来袭横幅
 
 ---
 
