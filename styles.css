@@ -294,3 +294,12 @@ body.fallback-look #app canvas { cursor: crosshair; }
 #final-rank[data-rank="A"] { color: #f472b6; text-shadow: 0 0 22px rgba(244, 114, 182, 0.9); }
 #final-rank[data-rank="B"] { color: #22d3ee; text-shadow: 0 0 22px rgba(34, 211, 238, 0.9); }
 #rank-title { font-size: 15px; letter-spacing: 0.18em; color: #cfeef7; }
+
+/* R12：首领二阶段「暴走」 */
+#boss-phase { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid rgba(255, 77, 45, 0.85); border-radius: 3px; font-size: 11px; letter-spacing: 0.18em; color: #ffb4a2; background: rgba(127, 29, 29, 0.55); text-shadow: 0 0 10px rgba(255, 77, 45, 0.9); animation: bossPhasePulse 0.9s ease-in-out infinite alternate; }
+#boss-phase.hidden { display: none; }
+#boss-bar.enraged #boss-name { color: #ff6b4a; text-shadow: 0 0 18px rgba(255, 77, 45, 0.95); }
+#boss-bar.enraged #boss-track { border-color: rgba(255, 77, 45, 0.85); box-shadow: 0 0 22px rgba(255, 77, 45, 0.42), inset 0 0 10px rgba(0, 0, 0, 0.6); }
+#boss-bar.enraged #boss-fill { background: linear-gradient(90deg, #7f1d1d, #ef4444 45%, #ff8a4c); box-shadow: 0 0 18px rgba(255, 77, 45, 0.95); }
+#boss-bar.enraged #boss-hp-text { color: #fecaca; text-shadow: 0 0 8px rgba(255, 77, 45, 0.6); }
+@keyframes bossPhasePulse { from { opacity: 0.72; } to { opacity: 1; } }

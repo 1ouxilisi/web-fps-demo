@@ -94,6 +94,7 @@ class Sfx {
   enemyShot() { if (!this.ctx) return; this._tone('sawtooth', 360, 110, 0.12, 0.085); }
   pickup() { if (!this.ctx) return; this._tone('sine', 660, 1320, 0.16, 0.22); this._tone('sine', 990, 1980, 0.16, 0.12, 0.05); }
   waveStart() { if (!this.ctx) return; this._tone('square', 220, 220, 0.14, 0.12); this._tone('square', 330, 330, 0.16, 0.1, 0.16); }
+  enrage() { if (!this.ctx) return; this._tone('sawtooth', 180, 520, 0.45, 0.22); this._tone('sawtooth', 520, 90, 0.6, 0.2, 0.18); this._noise(0.5, 0.5, 'bandpass', 900, 180); }
   setVolume(v) { if (this.master) this.master.gain.value = v; }
   reload() {
     if (!this.ctx) return;
@@ -571,28 +572,65 @@ function spawnEnemy(typeKey, waveNo, px, pz) {
 function enemyShoot(e) {
   const from = e.obj.position.clone();
   const base = new THREE.Vector3(player.pos.x, 1.55, player.pos.z).sub(from).normalize();
-  const count = e.type === 'overlord' ? 5 : (e.type === 'heavy' ? 3 : 1);   // 重装三连发 / 首领五连发扇形
-  const spread = e.type === 'overlord' ? 0.11 : 0.085;
+  const isBoss = e.type === 'overlord';
+  const enr = isBoss && e.enraged;                                          // R12：首领半血后进入「暴走」二阶段
+  let count = isBoss ? (enr ? 7 : 5) : (e.type === 'heavy' ? 3 : 1);        // 重装三连发 / 首领五连发（暴走七连发）
+  const spread = isBoss ? (enr ? 0.09 : 0.11) : 0.085;
+  let radial = false;
+  if (enr) {
+    e.volleySeq = (e.volleySeq || 0) + 1;
+    radial = e.volleySeq % 3 === 0;                                         // 暴走：每第 3 轮改为 10 向环形弹幕
+    if (radial) e.radialShots = (e.radialShots || 0) + 1;
+    if (radial) count = 10;
+  }
   for (let k = 0; k < count; k++) {
     const dir = base.clone();
-    if (count > 1) {
+    if (radial) {
+      const ang = (k / count) * TAU + e.phase * 0.37;
+      dir.set(Math.sin(ang), -0.065, Math.cos(ang)).normalize();
+    } else if (count > 1) {
       const ang = (k - (count - 1) / 2) * spread;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const nx = dir.x * ca - dir.z * sa;
       const nz = dir.x * sa + dir.z * ca;
       dir.x = nx; dir.z = nz;
     }
-    dir.x += rand(-0.035, 0.035);
+    dir.x += rand(-0.03, 0.03);
     dir.y += rand(-0.02, 0.02);
-    dir.z += rand(-0.035, 0.035);
+    dir.z += rand(-0.03, 0.03);
     dir.normalize();
     const mesh = new THREE.Mesh(projGeo, projMat);
-    mesh.scale.setScalar(e.projScale);
+    mesh.scale.setScalar(e.projScale * (enr ? 1.08 : 1));
     mesh.position.copy(from);
     scene.add(mesh);
-    projectiles.push({ mesh, prev: from.clone(), vel: dir.multiplyScalar(12.5), life: 4.5, dmg: e.dmg + Math.min(wave, 5) });
+    projectiles.push({ mesh, prev: from.clone(), vel: dir.multiplyScalar(enr ? 13.5 : 12.5), life: 4.5, dmg: e.dmg + Math.min(wave, 5) });
   }
   sfx.enemyShot();
+}
+
+/* ---------- R12：首领二阶段「暴走」——HP ≤ 50% 触发：换红光环、加速、射速提升、七连发 + 环形弹幕 ---------- */
+function enrageOverlord(e) {
+  if (e.dead || e.enraged) return;
+  e.enraged = true;
+  e.speed *= 1.35;
+  e.fireMin = 1.15;
+  e.fireMax = 1.55;
+  e.shootTimer = 0.35;
+  e.volleySeq = 0;
+  e.dmg = Math.round(e.dmg * 1.15);
+  e.ring.material.color.setHex(0xff4d2d);
+  e.ring.scale.setScalar(1.18);
+  e.coreMat.emissive.setHex(0xff2d1a);
+  e.coreMat.emissiveIntensity = 2.4;
+  e.obj.scale.setScalar(ENEMY_TYPES.overlord.scale * 1.08);
+  const p = e.obj.position.clone();
+  spawnShock(p, 0xff4d2d);
+  spawnBlastWave(p, 0xff4d2d);
+  explode(p, 0xff6b4a, 24);
+  sfx.enrage();
+  shake = Math.min(0.12, shake + 0.07);
+  showBanner('⚠ 首领暴走 · 弹幕强化');
+  showToast('首领进入阶段 II · 暴走');
 }
 
 /* 点到线段的最短距离（用于高速投射物的扫掠碰撞检测） */
@@ -1295,10 +1333,14 @@ function updateHud() {
   const bossEl = $('boss-bar');
   if (boss) {
     bossEl.classList.remove('hidden');
+    bossEl.classList.toggle('enraged', !!boss.enraged);
+    $('boss-phase').classList.toggle('hidden', !boss.enraged);
     $('boss-fill').style.width = clamp((boss.hp / boss.maxHp) * 100, 0, 100).toFixed(1) + '%';
     $('boss-hp-text').textContent = Math.max(0, Math.ceil(boss.hp)) + ' / ' + boss.maxHp;
   } else {
     bossEl.classList.add('hidden');
+    bossEl.classList.remove('enraged');
+    $('boss-phase').classList.add('hidden');
   }
 
   // 波间倒计时
@@ -1562,6 +1604,13 @@ function update(dt) {
       continue;
     }
 
+    // R12：首领血量降到 50% 触发二阶段「暴走」
+    if (e.type === 'overlord' && !e.enraged && e.hp > 0 && e.hp <= e.maxHp * 0.5) enrageOverlord(e);
+    if (e.type === 'overlord' && e.enraged) {
+      e.ring.scale.setScalar(1.18 + Math.abs(Math.sin(time * 7 + e.phase)) * 0.12);
+      e.coreMat.emissiveIntensity = 1.9 + Math.abs(Math.sin(time * 11 + e.phase)) * 1.2;
+    }
+
     e.shootTimer -= dt;
     if (e.shootTimer <= 0 && dist < 30) {
       e.shootTimer = Math.max(0.55, rand(e.fireMin, e.fireMax) - wave * 0.05);
@@ -1745,7 +1794,7 @@ window.__neonRangeTest = {
   },
   teleport(x, z) { player.pos.set(x, 0, z); },
   setView(y, p) { yaw = y; pitch = p; },
-  enemyInfo() { return enemies.map((e) => ({ type: e.type, x: e.obj.position.x, y: e.obj.position.y, z: e.obj.position.z, hp: e.hp, maxHp: e.maxHp })); },
+  enemyInfo() { return enemies.map((e) => ({ type: e.type, x: e.obj.position.x, y: e.obj.position.y, z: e.obj.position.z, hp: e.hp, maxHp: e.maxHp, enraged: !!e.enraged, speed: +e.speed.toFixed(2), fireMin: e.fireMin, dmg: e.dmg, volleySeq: e.volleySeq || 0, radialShots: e.radialShots || 0 })); },
   aimAt(x, y, z) {
     const ex = player.pos.x, ey = 1.7 + jumpY, ez = player.pos.z;
     const dx = x - ex, dy = y - ey, dz = z - ez;

@@ -397,8 +397,65 @@ def main():
         check("21 战斗评级：rankFor 阈值 S/A/B/C 正确、结算面板显示评级徽章与称号（0 分→C 新兵上阵）",
               ok_rk, f"ranks={ranks} over={rk}")
 
-        # 22. 控制台零报错
-        check("22 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+        # 22. R12 首领二阶段「暴走」：HP≤50% 触发 / 加速+强化 / HUD 阶段标识 / 第 3 轮环形弹幕
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        wait_for(page, lambda s: s["enemies"] == 3, 40)
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        time.sleep(0.3)
+        page.evaluate("() => { const t = window.__neonRangeTest; t.teleport(0, 14); t.spawnEnemyAt('overlord', 0, -10); }")
+        time.sleep(0.4)
+        info_b = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        b0 = next(e for e in info_b if e["type"] == "overlord")
+        hud0 = page.evaluate("""() => ({
+            hidden: document.querySelector('#boss-bar').classList.contains('hidden'),
+            enr: document.querySelector('#boss-bar').classList.contains('enraged'),
+            phaseHidden: document.querySelector('#boss-phase').classList.contains('hidden'),
+            text: document.querySelector('#boss-hp-text').textContent
+        })""")
+        # 600 → 301（>50%）不触发
+        page.evaluate("() => window.__neonRangeTest.damageEnemy(0, 299)")
+        time.sleep(0.7)
+        mid = S(page)["state"] == "over"
+        mid_info = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        mid_b = mid_info[0] if mid_info else {}
+        # 301 → 300（=50%）触发
+        if not mid:
+            page.evaluate("() => window.__neonRangeTest.damageEnemy(0, 1)")
+        end = time.time() + 30
+        b1 = {}
+        while time.time() < end:
+            inf = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+            if inf and inf[0].get("enraged"):
+                b1 = inf[0]
+                break
+            time.sleep(0.25)
+        hud1 = page.evaluate("""() => ({
+            enr: document.querySelector('#boss-bar').classList.contains('enraged'),
+            phaseHidden: document.querySelector('#boss-phase').classList.contains('hidden'),
+            phase: document.querySelector('#boss-phase').textContent,
+            toast: document.querySelector('#toast').textContent,
+            banner: document.querySelector('#wave-banner').textContent
+        })""")
+        # 等待暴走期开火：第 3 轮为 10 向环形弹幕
+        st_r = wait_for(page, lambda s: (page.evaluate("() => (window.__neonRangeTest.enemyInfo()[0] || {}).radialShots || 0") >= 1 if s["state"] == "playing" else False), 70)
+        inf_f = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        bf = inf_f[0] if inf_f else {}
+        st_final = S(page)
+        ok_boss2 = (
+            b0.get("enraged") is False and abs(b0.get("speed", 0) - 0.78) < 0.01 and b0.get("fireMin") == 2.0 and b0.get("dmg") == 16
+            and (not hud0["hidden"]) and (not hud0["enr"]) and hud0["phaseHidden"] and hud0["text"] == "600 / 600"
+            and mid_b.get("enraged") is False and mid_b.get("hp") == 301
+            and bool(b1) and b1.get("hp") == 300 and b1.get("enraged") is True
+            and abs(b1.get("speed", 0) - round(0.78 * 1.35, 2)) < 0.02 and b1.get("fireMin") == 1.15 and b1.get("dmg") == 18
+            and hud1["enr"] and (not hud1["phaseHidden"]) and "阶段 II" in hud1["phase"]
+            and "暴走" in hud1["toast"] and "暴走" in hud1["banner"]
+            and bf.get("radialShots", 0) >= 1 and bf.get("volleySeq", 0) >= 3 and st_final["state"] == "playing"
+        )
+        check("22 R12 首领暴走：HP 301(>50%)不触发、300(=50%)触发；速度×1.35、射速/伤害强化、HUD 显示阶段 II、第 3 轮发射 10 向环形弹幕",
+              ok_boss2, f"init hp={b0.get('hp')} enr={b0.get('enraged')} spd={b0.get('speed')} dmg={b0.get('dmg')} | at301 enr={mid_b.get('enraged')} | at300 enr={b1.get('enraged')} hp={b1.get('hp')} spd={b1.get('speed')} dmg={b1.get('dmg')} hud={hud1} | volley={bf.get('volleySeq')} radial={bf.get('radialShots')} state={st_final['state']}")
+
+        # 23. 控制台零报错
+        check("23 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
 
         browser.close()
 
