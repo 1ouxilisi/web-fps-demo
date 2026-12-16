@@ -1,11 +1,11 @@
 # 自动化冒烟测试记录
 
 - 日期：2026-12-16
-- 版本：完整版 v3.8（四敌种：scout / gunner / heavy / bomber + 首领波 overlord / 三武器：脉冲步枪 + 泵动霰弹枪 + ARC 电磁炮 / 战术手雷 G / 战术雷达小地图 / 难度三档 / S-A-B-C 战斗评级 / 首领血条 / 受击方向指示 / 波间倒计时 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
+- 版本：完整版 v3.9（四敌种：scout / gunner / heavy / bomber + 首领波 overlord（半血触发阶段 II「暴走」：红环加速/七连发/每第 3 轮 10 向环形弹幕）/ 三武器：脉冲步枪 + 泵动霰弹枪 + ARC 电磁炮 / 战术手雷 G / 战术雷达小地图 / 难度三档 / S-A-B-C 战斗评级 / 首领血条 / 受击方向指示 / 波间倒计时 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
 - 复现脚本：仓库 `tests/smoke_test.py`（`python3 tests/smoke_test.py [BASE_URL]`）
 - 环境：Linux VM · Python Playwright · Chromium headless（SwiftShader 软件渲染，约 20–36 FPS）
 - 窗口：1280 × 800；服务：`python3 -m http.server 8123`（仓库根目录）
-- 结果：**22 项全部通过，控制台零报错**（2026-12-16 晚 R11 复跑 22/22 PASS）
+- 结果：**23 项全部通过，控制台零报错**（2026-12-16 晚 R12 复跑 23/23 PASS，本地与线上 GitHub Pages 均通过）
 
 ## 测试步骤与结果
 
@@ -32,7 +32,8 @@
 | 19 | R10 ARC 电磁炮：清场后在场内 (0,8)/(2.2,8) 生成两架 scout，`switchWeapon('rail')` 核对名称/弹药，`aimShoot` 对准第一架开火，开镜读 FOV | 切枪后武器 rail/5 发、HUD「电磁炮」；单发命中主目标（140 伤击杀）并经 4.5m 电弧跃迁带走第二架（55 伤），kills +2、敌机归零、弹药 5→4；电磁炮 ADS FOV→40°（实际采样 41，ads 0.98） | ✅ weapon=rail/5，kills 3→5，autoAmmo=4，enemies=0，adsFov=41 |
 | 20 | R11 难度：点击 `.diff-btn[data-diff=veteran]` 核对 active 类/`#diff-desc`/`localStorage.neon_diff` → 重开第 1 波核对 scout 血量与 3 杀得分 → 切噩梦重开第 1 波核对血量 → 切回标准 | 老兵：持久化 `veteran`、3 架 scout HP 45（36×1.25）、连击 3 杀得分 750（600×1.25）；噩梦：HP 54（36×1.5）；切回标准：active/saved 均恢复 normal | ✅ 45/45/45，score=750，54/54/54，saved veteran→normal |
 | 21 | R11 评级：调用 `rankFor` 测 7000/4000/2000/0，再 `hurt(9999)` 结算读 `#final-rank`/`#rank-title` | 阈值映射 S/A/B/C；0 分结算显示 C「新兵上阵」，面板可见 | ✅ ranks=[S,A,B,C]；over rank=C 新兵上阵 score=0 |
-| 22 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
+| 22 | R12 首领暴走：清场后 `teleport(0,14)` 并在 (0,−10) 生成 lone overlord（第 1 波参数 HP 600）→ `damageEnemy(0,299)` 降至 301 观察 → 再 `damageEnemy(0,1)` 降至 300 → 等待暴走并读取 `enemyInfo` 与 HUD → 等待暴走期开火 | 初始 `enraged=false`、speed 0.78、fireMin 2.0、dmg 16，HUD `600 / 600` 非暴走；301（>50%）不触发；300（=50%）触发暴走：speed 1.05（×1.35）、fireMin 1.15、dmg 18（×1.15→取整）；`#boss-bar.enraged`、`#boss-phase` 显示「阶段 II · 暴走」、toast/banner 含暴走；第 3 轮 volley 发射 10 向环形弹幕（`radialShots≥1`）且仍存活 | ✅ 阈值 301 未触发 / 300 触发；speed 0.78→1.05、dmg 16→18；HUD enraged、phase=`阶段 II · 暴走`；volley=3、radial=1 |
+| 23 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
 
 > 说明：SwiftShader 软件渲染下帧率低，`dt` 被钳制在 50 ms，游戏内时间比墙钟慢，所以等待类断言全部用轮询 `state()` 的游戏内状态，而非固定 sleep。
 

@@ -16,6 +16,7 @@
 ![radar](docs/screenshot-radar.png)
 ![railgun](docs/screenshot-railgun.png)
 ![rank](docs/screenshot-rank.png)
+![overdrive](docs/screenshot-overdrive.png)
 
 ## 快速开始
 
@@ -56,9 +57,10 @@ python3 -m http.server 8080
   | `gunner` 炮机（橙环） | 72 | 1.45 | 射速更快的单发，9 伤 | 150 | 第 2 波起（每 3 架 1 架） |
   | `heavy` 重装机（紫环） | 150 | 0.9 | **三连发扇形弹幕**，每发 13 伤，弹丸更大 | 250 | 第 3 波起（每波 1 架起） |
   | `bomber` 自爆机（红环） | 48 | 3.2 | 不射击，高速贴脸至 2.4 m **自爆**（4.2 m 内玩家最多 20 伤，越近越疼；接近时红环/核心频闪加速预警） | 200 | 第 4 波起（每 4 架中 1 架） |
-  | `overlord` 首领（金环，1.9 倍体型） | 600 | 0.7 | **五连发扇形弹幕**，每发 16 伤，弹丸 1.8 倍 | 800 | 每 5 波（5/10/15…）1 架，横幅提示「首领来袭」 |
+  | `overlord` 首领（金环，1.9 倍体型） | 600 | 0.7 | **五连发扇形弹幕**，每发 16 伤，弹丸 1.8 倍；HP ≤ 50% 进入**阶段 II 暴走**（红环 1.18× 脉动、速度 ×1.35、伤害 ×1.15 → 18、射速 2.0–2.8s → 1.15–1.55s）：**七连发**扇形弹幕，且每第 3 轮改为 **10 向环形弹幕**（弹速 13.5 m/s、弹丸 1.08×），触发时红金冲击波 + 专属音效 + 横幅/提示 | 800 | 每 5 波（5/10/15…）1 架，横幅提示「首领来袭」 |
 
   敌人血量每波 +5%；敌方弹丸伤害随波次 +1（上限 +5）；第 4 波为 6 架（1 heavy + 2 bomber + 1 gunner + 2 scout），第 5 波为 7 架（1 overlord + 1 heavy + 2 bomber + 1 gunner + 2 scout）。弹丸用「上一帧位置→当前位置」线段到玩家的扫掠距离判定命中，低帧率不隧穿。
+- **首领二阶段「暴走」**（R12）：overlord 血量降到 50% 及以下时触发（每架仅一次）：金属环由金变红并放大到 1.18×、核心红光、机体 1.08×；移动速度 ×1.35、开火间隔压到 1.15–1.55 s、弹丸伤害 ×1.15；五连发升级为七连发，并且每第 3 轮发射 10 发 360° 环形弹幕（弹速 13.5 m/s）；触发瞬间生成红色冲击波球/冲击环/粒子并播放低频「暴走」音效、横幅「⚠ 首领暴走 · 弹幕强化」，HUD 首领血条变红并在名称旁显示 `阶段 II · 暴走` 呼吸徽章。
 - **自爆机与殉爆连锁**：自爆机被击毁时原地殉爆，对 3.5 m 内其他敌机造成 80→30（随距离线性衰减）范围伤害，可引发多架连锁爆炸；自爆或被殉爆波及的玩家也会受伤并出现受击方向指示。爆炸带红色冲击波球 + 冲击环 + 粒子 + 低频爆炸音。
 - **连击计分**：3.2 秒内连续击杀，连击 ×2 / ×3 / ×4（封顶 ×4），屏幕中部弹出「连击 ×N +分数」，HUD 顶部显示当前 COMBO。
 - **击杀冲击波**：击杀瞬间以敌人环色生成朝向相机的扩散环（0.45 s 内放大 5.6 倍并淡出）。
@@ -87,8 +89,8 @@ python3 -m http.server 8080
 | 渲染 | Three.js r160（`vendor/three.module.min.js` 本地化，无 CDN 依赖），WebGLRenderer + PCF 软阴影 + ACES 色调映射 |
 | 贴图 | **全部 Canvas2D 运行时绘制**：`floorTex`（网格地坪）、`wallTex`（墙板）、`crateTex`（掩体）、`flashTex`（枪口焰径向渐变）→ `THREE.CanvasTexture` |
 | 几何体 | 全部由 `BoxGeometry` / `CylinderGeometry` / `IcosahedronGeometry` / `TorusGeometry` / `SphereGeometry` / `PlaneGeometry` / `OctahedronGeometry` / `RingGeometry` 代码拼装：步枪 11 部件 + 霰弹枪 11 部件 + 电磁炮 17 部件 + 手套/前臂、四种无人机（核心/环/眼/侧翼）、掩体、围墙、霓虹灯带、文字灯牌、医疗包、冲击波环 |
-| 音频 | **零音频文件**：`Sfx` 类用 Web Audio API 的 `OscillatorNode` + 噪声 `AudioBuffer` + `BiquadFilter` + 增益包络现场合成枪声、霰弹枪爆发、切枪、命中、击杀、敌人开火、受伤、换弹、空仓、脚步、拾取、波次开始、手雷投掷、手雷爆炸与环境底噪、电磁炮放电、电弧跃迁（17 种音效） |
-| HUD | 波次/得分/击杀/连击顶栏、HP 条与数值、弹药与当前武器名、手雷状态（`#grenade-box` 就绪/冷却秒数与进度条）、战术雷达（`#radar` Canvas2D 旋转小地图 + `#radar-count`）、首领血条（`#boss-bar`）、受击方向指示（`#dmg-dir` 按相机 yaw 计算相对角度）、波间倒计时（`#wave-next`）、连击/拾取 toast、波次横幅、命中/击杀标记、低弹量红色警示、换弹进度条 |
+| 音频 | **零音频文件**：`Sfx` 类用 Web Audio API 的 `OscillatorNode` + 噪声 `AudioBuffer` + `BiquadFilter` + 增益包络现场合成枪声、霰弹枪爆发、切枪、命中、击杀、敌人开火、受伤、换弹、空仓、脚步、拾取、波次开始、手雷投掷、手雷爆炸与环境底噪、电磁炮放电、电弧跃迁、首领暴走（18 种音效） |
+| HUD | 波次/得分/击杀/连击顶栏、HP 条与数值、弹药与当前武器名、手雷状态（`#grenade-box` 就绪/冷却秒数与进度条）、战术雷达（`#radar` Canvas2D 旋转小地图 + `#radar-count`）、首领血条（`#boss-bar`，二阶段叠加 `.enraged` 红化 + `#boss-phase`「阶段 II · 暴走」徽章）、受击方向指示（`#dmg-dir` 按相机 yaw 计算相对角度）、波间倒计时（`#wave-next`）、连击/拾取 toast、波次横幅、命中/击杀标记、低弹量红色警示、换弹进度条 |
 | 交互 | Pointer Lock 鼠标视角（欧拉 `YXZ`、俯仰限幅、灵敏度倍率；不可用时自动降级自由鼠标）、WASD 平面移动、AABB 掩体碰撞（X/Z 分轴解算）、冲刺、跳跃（重力 15 m/s²）、右键 ADS 开镜（电磁炮 40° 专属倍率）、`1/2/3/Q` 三武器切换、`G` 投掷手雷、武器后坐/摆动/换弹动画 |
 | 命中 | `Raycaster.setFromCamera(NDC)` 对「环境网格 + 敌人组」求交：步枪打屏幕中心；霰弹枪按弹丸循环 8 条带随机散布（±0.06 NDC）的射线、逐弹丸结算伤害（可一枪多杀）；电磁炮先结算主目标 140 伤，再从主目标位置向 4.5 m 内最近至多 2 个其他敌机各跃迁 55 伤并绘制折线电弧与加色光柱；命中敌人的子网格后沿 `userData.enemy` 回溯到敌人实例 |
 | 特效 | 弹道曳光（`THREE.Line` 60 ms 淡出）、爆炸/火花粒子池、击杀冲击波环（`RingGeometry` + `AdditiveBlending`）、手雷爆炸冲击波球（`SphereGeometry` 加色混合 0.38 s 放大淡出）+ 引信频闪、枪口闪光贴片 + `PointLight` 瞬时光照、受伤红色渐晕、命中/击杀标记、toast 提示条；`#app canvas` 加 `saturate(1.12) contrast(1.04)` 后期滤镜 |
@@ -101,17 +103,17 @@ python3 -m http.server 8080
 web-fps-demo/
 ├── index.html               # 页面骨架 + HUD + 菜单/暂停/结算面板（含设置滑块）
 ├── styles.css               # UI 样式（霓虹 HUD、准星/ADS 态、toast、面板、设置）
-├── src/main.js              # 游戏主体（约 1770 行，含 14 个分区）
-├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（22 项，可直接运行）
+├── src/main.js              # 游戏主体（约 1820 行，含 14 个分区）
+├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（23 项，可直接运行）
 ├── vendor/three.module.min.js  # Three.js r160（MIT，本地化）
 ├── docs/
 │   ├── 首轮构建Prompt.md      # 可直接交给模型的首轮构建 Prompt（报名附件）
 │   ├── 项目证明与经历.md        # 项目说明 / 排查过的缺陷
-│   ├── 多轮Prompt迭代记录.md    # R1–R11 十一轮 Prompt 驱动迭代轨迹
+│   ├── 多轮Prompt迭代记录.md    # R1–R12 十二轮 Prompt 驱动迭代轨迹
 │   ├── 试标准备.md            # 试标预演提纲与交付清单
 │   ├── 报名要求对照与核验指引.md  # 四条报名要求逐条对照 + 核验命令
-│   ├── NEON_RANGE_作品集.pdf   # 6 页图文作品集 v3.8（含 8 张实机截图与 R1–R11 轨迹）
-│   ├── smoke-test.md        # 自动化冒烟测试记录（22 项）
+│   ├── NEON_RANGE_作品集.pdf   # 6 页图文作品集 v3.9（含 8 张实机截图与 R1–R12 轨迹）
+│   ├── smoke-test.md        # 自动化冒烟测试记录（23 项）
 │   ├── screenshot-menu.png
 │   ├── screenshot-combat.png
 │   ├── screenshot-ads.png
@@ -122,7 +124,8 @@ web-fps-demo/
 │   ├── screenshot-bomber.png
 │   ├── screenshot-radar.png
 │   ├── screenshot-railgun.png
-│   └── screenshot-rank.png
+│   ├── screenshot-rank.png
+│   └── screenshot-overdrive.png
 ├── LICENSE                  # MIT
 └── README.md
 ```
@@ -150,7 +153,7 @@ web-fps-demo/
 ```js
 __neonRangeTest.startWithoutPointerLock();  // 跳过指针锁定直接进入战斗
 __neonRangeTest.state();                    // { state, wave, score, kills, shots, hits, hp, ammo, combo, pickups, jumpY, ads, fov, reloading, radarEnemies, ... }
-__neonRangeTest.enemyInfo();                // 敌人类型、坐标与血量
+__neonRangeTest.enemyInfo();                // 敌人类型、坐标、血量、是否暴走（enraged）、速度/射速/伤害、volleySeq/radialShots
 __neonRangeTest.aimAt(x, y, z);             // 让相机对准某点
 __neonRangeTest.shoot();                    // 开一枪
 __neonRangeTest.killAll();                  // 清场触发下一波
@@ -170,7 +173,7 @@ __neonRangeTest.dropPickup();               // 在玩家脚下生成医疗包
 __neonRangeTest.startWaveNow(n);            // 直接跳到第 n 波
 ```
 
-最近一次记录见 `docs/smoke-test.md`：22 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、双武器切换/独立弹药/霰弹 8 弹丸命中/霰弹换弹、首领血条/受击方向/波间倒计时、手雷就绪/冷却/拒绝二次投掷/引信范围伤害、自爆机近身自爆/击毁殉爆连锁、第 4 波编成、战术雷达像素与敌机计数、电磁炮切枪/连锁电弧双杀/40° 开镜、难度倍率与持久化、战斗评级阈值与结算徽章、控制台零报错）；完整脚本见 `tests/smoke_test.py`（`python3 tests/smoke_test.py` 即可复跑）。十一轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
+最近一次记录见 `docs/smoke-test.md`：23 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、双武器切换/独立弹药/霰弹 8 弹丸命中/霰弹换弹、首领血条/受击方向/波间倒计时、手雷就绪/冷却/拒绝二次投掷/引信范围伤害、自爆机近身自爆/击毁殉爆连锁、第 4 波编成、战术雷达像素与敌机计数、电磁炮切枪/连锁电弧双杀/40° 开镜、难度倍率与持久化、战斗评级阈值与结算徽章、首领二阶段暴走（301 血量不触发 / 300 触发、速度 ×1.35、射速与伤害强化、HUD 阶段 II、第 3 轮环形弹幕）、控制台零报错）；完整脚本见 `tests/smoke_test.py`（`python3 tests/smoke_test.py` 即可复跑）。十二轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
 
 ## 说明
 

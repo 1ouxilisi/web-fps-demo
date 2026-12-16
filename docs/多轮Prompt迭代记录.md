@@ -2,7 +2,7 @@
 
 > 对应仓库：https://github.com/1ouxilisi/web-fps-demo
 > 在线试玩：https://1ouxilisi.github.io/web-fps-demo/
-> 说明：本文件按「轮次」记录从零到完整版的四轮 Prompt 驱动迭代——每轮包含**问题诊断 → 下达给模型的 Prompt → 模型产出 → 验证结果 → 对应 git 提交**。四轮全部可对照公开仓库的提交历史（`git log --oneline`）与 `docs/smoke-test.md` 复现。
+> 说明：本文件按「轮次」记录从零到 v3.9 的十二轮 Prompt 驱动迭代——每轮包含**问题诊断 → 下达给模型的 Prompt → 模型产出 → 验证结果 → 对应 git 提交**。十二轮全部可对照公开仓库的提交历史（`git log --oneline`）与 `docs/smoke-test.md` 复现。
 
 | 轮次 | 目标 | 结果 | git 提交 |
 | --- | --- | --- | --- |
@@ -17,6 +17,7 @@
 | R9 | 诊断「多面来袭时缺乏态势感知，不知道敌人方位」→ 战术雷达小地图 | v3.6：200×200 Canvas2D 旋转雷达（量程 19m、敌种配色、首领脉动/自爆机闪烁、出界贴边提示、掩体/弹丸/医疗包、敌机计数）；测试 19 项 | `dbf0b43` |
 | R10 | 诊断「只有步枪+霰弹两把武器，中远距离缺高伤特殊武器」→ 第三把武器 ARC 电磁炮 | v3.7：`3` 键切枪（蓝色双导轨 17 部件枪模）；单发 140 + 电弧跃迁 4.5m 内至多 2 个其他敌机各 55；5 发 / 2.1s 换弹 / 专属 40° 开镜；Q 三武器循环；测试 20 项 | `882ec4a` |
 | R11 | 诊断「游戏只有单一难度，结算缺评价与成就感」→ 难度三档 + 战斗评级 | v3.8：标准/老兵/噩梦（血量/伤害/速度/得分倍率，菜单按钮 + localStorage 记忆）；结算面板 S/A/B/C 彩色评级徽章与称号；测试 22 项 | `fdae1c0` |
+| R12 | 诊断「首领全程只有一套五连发，缺少二阶段压迫感与高潮」→ 首领二阶段「暴走」 | v3.9：HP ≤ 50% 触发（每架一次）——红环 1.18× 脉动、机体 1.08×、速度 ×1.35、伤害 ×1.15、射速 1.15–1.55s；五连发→七连发，每第 3 轮 10 向环形弹幕（13.5 m/s）；红金冲击波 + 专属暴走音效 + 横幅/toast；HUD 血条红化 +「阶段 II · 暴走」徽章；测试 23 项 | `fcd4121` |
 
 ---
 
@@ -263,11 +264,35 @@
 
 ---
 
+## R12 · 首领二阶段「暴走」：Boss 战高潮与弹幕层次
+
+**问题诊断（对照 3A FPS 的 Boss 战设计）**
+1. 首领 overlord 从第 5 波登场到被击杀全程只有单一的五连发扇形弹幕，血条过半后没有任何阶段变化，战斗曲线平坦、缺少「过半血紧张感」；
+2. Boss 血条与模型在血量降低后没有视觉与听觉的阶段性反馈，玩家难以感知「Boss 被激怒」。
+
+**下达给模型的 Prompt（R12 原文）**
+```text
+给 NEON RANGE 的首领 overlord 增加二阶段「暴走」（只在 overlord 生效，不改变 4 种常规敌人数值）：
+1) 触发：在每帧敌人更新中检测 overlord 且 !e.enraged 且 hp > 0 且 hp <= maxHp*0.5 时调用 enrageOverlord(e)（每架仅触发一次，阈值恰好 50% 触发、>50% 不触发）。
+2) enrageOverlord(e)：enraged=true；speed *= 1.35；fireMin=1.15、fireMax=1.55、shootTimer=0.35；dmg = round(dmg*1.15)；volleySeq=0、radialShots=0；ring.material 颜色改 0xff4d2d 并放大 1.18×；coreMat.emissive 改 0xff2d1a、强度 2.4；obj.scale = 原 1.9×1.08；在当前位置 spawnShock/spawnBlastWave(0xff4d2d) + explode 粒子 24；新增 Sfx.enrage()（锯齿波 180→520→90Hz + 带通噪声，约 0.6s）；shake +0.07；showBanner('⚠ 首领暴走 · 弹幕强化')、showToast('首领进入阶段 II · 暴走')。
+3) 暴走期外观：update 中 overlord 暴走时 ring.scale 在 1.18~1.30 间脉动、coreMat.emissiveIntensity 在 1.9~3.1 间闪烁（覆盖普通 flash 逻辑但保留受击闪白效果不报错）。
+4) enemyShoot：暴走时五连发改七连发、spread 0.09、弹速 13.5 m/s、弹丸尺寸 ×1.08；每次开火 volleySeq++，若 volleySeq % 3 === 0 则改为 10 发 360° 环形弹幕（方向 (sin a, -0.065, cos a)，a = k/10*TAU + phase*0.37，radialShots++）；非暴走逻辑与数值完全不变。
+5) HUD：index.html 的 #boss-name 内加 <span id="boss-phase" class="hidden">阶段 II · 暴走</span>；updateHud 中存活首领 enraged 时给 #boss-bar 加 .enraged 类并显示 #boss-phase，否则移除/隐藏；styles.css 增加暴走红化血条/名称/边框与徽章呼吸动画。清场时同时移除 .enraged 与隐藏徽章。
+6) 测试接口 enemyInfo() 增加 enraged、speed、fireMin、dmg、volleySeq、radialShots 字段；smoke_test.py 新增第 22 项：清场后 teleport(0,14) 并在 (0,-10) 生成 lone overlord（HP 600，speed 0.78，dmg 16，fireMin 2.0，enraged=false，HUD 600/600 非暴走）→ damageEnemy(0,299) 至 301 不触发 → damageEnemy(0,1) 至 300 触发：enraged=true、speed 1.05、fireMin 1.15、dmg 18，HUD .enraged + 徽章显示 + toast/banner 含「暴走」，等待 volleySeq≥3 且 radialShots≥1（第 3 轮 10 向环形弹幕）且 state 仍为 playing；原控制台零报错项改为第 23 项；全量 23 项本地 PASS；并截 docs/screenshot-overdrive.png（阶段 II 徽章 + 红色血条 + 环形弹幕）。
+7) 同步 README、docs/smoke-test.md、docs/试标准备.md、docs/报名要求对照与核验指引.md、docs/项目证明与经历.md 到 v3.9 / 23 项 / 12 轮；不触碰既有 R1–R11 数值与断言。
+```
+
+**模型产出**：`Sfx.enrage()`；`enrageOverlord(e)`；`enemyShoot()` 暴走分支（七连发 + 每第 3 轮 10 向环形弹幕 + `radialShots` 计数）；`update()` 半血检测与脉动动画；`#boss-phase` / `#boss-bar.enraged` HUD 与 CSS；`enemyInfo()` 新字段；`tests/smoke_test.py` 扩至 23 项；`docs/screenshot-overdrive.png`。
+
+**验证结果**：`tests/smoke_test.py` **23/23 PASS**（初始 enraged=false / speed 0.78 / fireMin 2.0 / dmg 16；HP 301 未触发、HP 300 触发；speed→1.05、fireMin→1.15、dmg→18；HUD enraged + 阶段 II · 暴走；volley=3、radial=1 环形弹幕；控制台零报错）；截图 `docs/screenshot-overdrive.png`（首领血条 280/600 红色暴走态 + 阶段 II 徽章 + 场上 19 枚弹丸）。**提交 `fcd4121`**。
+
+---
+
 ## 轨迹可核验方式
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0 → dbf0b43 → 882ec4a → fdae1c0
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0 → dbf0b43 → 882ec4a → fdae1c0 → fcd4121
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
 git show --stat 783403a     # R4 改了什么
@@ -278,5 +303,6 @@ git show --stat 5f684f0     # R8 改了什么
 git show --stat dbf0b43     # R9 改了什么
 git show --stat 882ec4a     # R10 改了什么
 git show --stat fdae1c0     # R11 改了什么
+git show --stat fcd4121     # R12 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。
