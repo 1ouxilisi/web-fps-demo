@@ -9,7 +9,7 @@
 | R1 | 首轮从零构建（见 `docs/首轮构建Prompt.md` 初版） | v1 基础版：波次 / 无人机 / 射击 / 结算 | `c64e64e` |
 | R2 | 诊断「内容少、手感单薄」→ 升级完整玩法 | v2 完整版：三敌种 / ADS / 跳跃 / 换弹与双手 / 连击 / 医疗包 / 设置 / 最高分 | `c054978` |
 | R3 | 诊断「画面暗、场景空、枪模简」→ 画质补强 | v3：星空穹顶 / 霓虹灯牌 / 枪械 5 新件 / 镜头震动 / 换弹进度条 | `1fff537` |
-| R4 | 诊断「缺首领、缺击杀特效、缺后期」→ 完成度补强 | v3.1：第 5/10/15… 波首领 overlord（5 连发）/ 击杀冲击波环 / 画面滤镜 | 见仓库 HEAD |
+| R4 | 诊断「缺首领、缺击杀特效、缺后期」→ 完成度补强 | v3.1：第 5/10/15… 波首领 overlord（5 连发）/ 击杀冲击波环 / 画面滤镜 | `783403a` |
 
 ---
 
@@ -95,7 +95,7 @@
 ```
 **模型产出**：`ENEMY_TYPES.overlord`、`waveComposition` 每 5 波插入首领、`enemyShoot` 通用对称扇形（5 连发/3 连发）、`spawnShock` 冲击波环与每帧动画、CSS canvas filter。
 
-**验证结果**：13 项无头测试全过（新增「第 5 波首领：1 overlord HP 720 + 2 gunner + 4 scout」）；首领波截图 `docs/screenshot-boss.png`。**提交见仓库 HEAD（`git log -1`）**。
+**验证结果**：13 项无头测试全过（新增「第 5 波首领：1 overlord HP 720 + 2 gunner + 4 scout」）；首领波截图 `docs/screenshot-boss.png`；在线 Pages 实测第 5 波 7 架含 1 overlord（HP 720/720）、清场后零报错；README / smoke-test / 项目证明 同步更新为 v3.1。**提交 `783403a`**。
 
 ---
 
@@ -103,8 +103,9 @@
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → （R4）
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
+git show --stat 783403a     # R4 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。
