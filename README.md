@@ -110,7 +110,7 @@ web-fps-demo/
 │   ├── 多轮Prompt迭代记录.md    # R1–R11 十一轮 Prompt 驱动迭代轨迹
 │   ├── 试标准备.md            # 试标预演提纲与交付清单
 │   ├── 报名要求对照与核验指引.md  # 四条报名要求逐条对照 + 核验命令
-│   ├── NEON_RANGE_作品集.pdf   # 4 页图文作品集（含实机截图）
+│   ├── NEON_RANGE_作品集.pdf   # 6 页图文作品集 v3.8（含 8 张实机截图与 R1–R11 轨迹）
 │   ├── smoke-test.md        # 自动化冒烟测试记录（22 项）
 │   ├── screenshot-menu.png
 │   ├── screenshot-combat.png
