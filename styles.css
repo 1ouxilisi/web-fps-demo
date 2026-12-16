@@ -97,6 +97,10 @@ html, body {
 .ammo-inf { font-size: 28px; color: #3b7a8f; }
 #ammo-hint { margin-top: 6px; font-size: 12px; letter-spacing: 0.18em; color: #5fb6cf; }
 #ammo-box.reloading #ammo-hint { color: #fbbf24; }
+#ammo-box.low-ammo #ammo-text { color: #ff6b6b; text-shadow: 0 0 16px rgba(255, 80, 80, 0.7); }
+#reload-bar { width: 130px; height: 4px; margin: 8px 0 0 auto; background: rgba(34, 211, 238, 0.12); border-radius: 2px; overflow: hidden; opacity: 0; transition: opacity 0.15s; }
+#ammo-box.reloading #reload-bar { opacity: 1; }
+#reload-fill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #fbbf24, #fde68a); box-shadow: 0 0 10px rgba(251, 191, 36, 0.8); }
 
 /* wave banner */
 #wave-banner {

@@ -286,6 +286,62 @@ scene.add(sun);
 const pCyan = new THREE.PointLight(0x22d3ee, 140, 36, 2); pCyan.position.set(-15, 4.2, -15); scene.add(pCyan);
 const pPink = new THREE.PointLight(0xf472b6, 140, 36, 2); pPink.position.set(15, 4.2, -15); scene.add(pPink);
 
+/* --- 天空穹顶（Canvas 渐变）+ 星点 --- */
+const skyTex = makeTex(32, 256, (g, w, h) => {
+  const grd = g.createLinearGradient(0, 0, 0, h);
+  grd.addColorStop(0, '#02030a');
+  grd.addColorStop(0.42, '#061024');
+  grd.addColorStop(0.72, '#10224a');
+  grd.addColorStop(0.9, '#221646');
+  grd.addColorStop(1, '#0b0a1c');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+}, 1, 1);
+const skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(150, 24, 16),
+  new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+);
+scene.add(skyDome);
+
+{
+  const N = 520;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const a = rand(0, TAU), el = rand(0.06, Math.PI / 2 - 0.05), r = 138;
+    pos[i * 3] = Math.cos(a) * Math.cos(el) * r;
+    pos[i * 3 + 1] = Math.sin(el) * r;
+    pos[i * 3 + 2] = Math.sin(a) * Math.cos(el) * r;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9fdcff, size: 0.85, transparent: true, opacity: 0.85, fog: false })));
+}
+
+/* --- 霓虹灯牌（Canvas 文字贴图） --- */
+function makeSignTex(text, color, sub) {
+  return makeTex(512, 160, (g, w, h) => {
+    g.fillStyle = '#040a15'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = color; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = color; g.shadowBlur = 26;
+    g.fillStyle = color;
+    g.font = 'bold 72px "Arial Black", Impact, sans-serif';
+    g.fillText(text, w / 2, h / 2 - (sub ? 14 : 0));
+    if (sub) { g.font = 'bold 24px Arial, sans-serif'; g.shadowBlur = 12; g.fillText(sub, w / 2, h - 34); }
+  }, 1, 1);
+}
+function addSign(tex, w, h, x, y, z, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m;
+}
+const signA = makeSignTex('NEON RANGE', '#22d3ee', 'SECTOR 07 · LIVE FIRE ZONE');
+const signB = makeSignTex('WARNING', '#f472b6', 'HOSTILE DRONES INBOUND');
+const signC = makeSignTex('ARENA', '#a78bfa', '40m × 40m · THREE.JS + WEBGL');
+addSign(signA, 9, 2.8, 0, 3.15, -19.96, 0);
+addSign(signB, 6.5, 2.0, -8.5, 3.15, 19.96, Math.PI);
+addSign(signC, 6.5, 2.0, 8.5, 3.15, 19.96, Math.PI);
+addSign(signB, 6.5, 2.0, -19.96, 3.15, 3.5, Math.PI / 2);
+addSign(signC, 6.5, 2.0, 19.96, 3.15, -3.5, -Math.PI / 2);
+
 /* ============================================================
  * 5. 第一人称武器（挂在相机下的 view-model）
  * ============================================================ */
@@ -313,6 +369,11 @@ gunPart(new THREE.CylinderGeometry(0.028, 0.028, 0.5, 10), gunDark, 0, 0.035, -0
 gunPart(new THREE.BoxGeometry(0.1, 0.24, 0.12), gunDark, 0, -0.17, 0.06, -0.22, 0, 0); // 握把
 gunPart(new THREE.BoxGeometry(0.04, 0.03, 0.28), gunGlow, 0.079, 0.02, -0.16);        // 侧面灯条
 gunPart(new THREE.BoxGeometry(0.03, 0.05, 0.06), gunMetal, 0, 0.135, -0.46);         // 准星
+gunPart(new THREE.TorusGeometry(0.052, 0.011, 8, 20), gunGlow, 0, 0.152, -0.46);       // 环形瞄具（全息环）
+gunPart(new THREE.BoxGeometry(0.075, 0.2, 0.09), gunDark, 0, -0.2, -0.12, 0.12, 0, 0); // 弹匣
+gunPart(new THREE.BoxGeometry(0.11, 0.1, 0.22), gunMetal, 0, 0.005, 0.2);              // 枪托
+gunPart(new THREE.CylinderGeometry(0.042, 0.042, 0.11, 10), gunMetal, 0, 0.035, -0.7, Math.PI / 2, 0, 0); // 枪口制退器
+gunPart(new THREE.BoxGeometry(0.03, 0.02, 0.44), gunDark, -0.082, 0.055, -0.28);       // 左侧导轨
 
 /* --- 手部 / 前臂（同样由基础几何体拼装） --- */
 const gloveMat = new THREE.MeshStandardMaterial({ color: 0x111a28, roughness: 0.65, metalness: 0.1, emissive: 0x030712, emissiveIntensity: 0.5 });
@@ -536,6 +597,7 @@ let combo = 0, comboT = 0;          // 连击数与连击截止时间
 let toastTimer = 0;
 let aiming = false, adsLerp = 0;    // 右键开镜
 let vy = 0, jumpY = 0, onGround = true;  // 跳跃
+let shake = 0;                     // 相机震动（开火/受伤）
 let bestScore = 0;
 try { bestScore = parseInt(localStorage.getItem('neon_best') || '0', 10) || 0; } catch (e) { /* ignore */ }
 
@@ -623,6 +685,7 @@ function tryShoot() {
   flashLight.intensity = 9;
   kick = Math.min(kick + 0.075, 0.12);
   recoil = Math.min(recoil + 0.012, 0.075);
+  shake = Math.min(0.05, shake + 0.008);
 
   camera.updateMatrixWorld(true);
   raycaster.setFromCamera(screenCenter, camera);
@@ -697,6 +760,7 @@ function hurt(n) {
   player.hp -= n;
   lastHurt = time;
   dmgFlash = Math.min(1, dmgFlash + 0.65);
+  shake = Math.min(0.07, shake + 0.04);
   sfx.hurt();
   if (player.hp <= 0) { player.hp = 0; gameOver(); }
 }
@@ -761,6 +825,8 @@ function updateHud() {
   $('ammo-text').textContent = reloading ? '--' : ammo;
   $('ammo-hint').textContent = reloading ? '换弹中…' : 'R 换弹';
   $('ammo-box').classList.toggle('reloading', reloading);
+  $('ammo-box').classList.toggle('low-ammo', ammo <= 8 && !reloading);
+  $('reload-fill').style.width = reloading ? Math.round(clamp(1 - (reloadEnd - time) / RELOAD_TIME, 0, 1) * 100) + '%' : '0%';
 }
 
 /* ============================================================
@@ -783,7 +849,7 @@ function resetGame() {
   player.pos.set(0, 0, 14);
   player.hp = player.maxHp;
   yaw = 0; pitch = 0; recoil = 0; kick = 0; bobPhase = 0; stepTimer = 0;
-  vy = 0; jumpY = 0; onGround = true; aiming = false; adsLerp = 0; combo = 0; comboT = 0; toastTimer = 0;
+  vy = 0; jumpY = 0; onGround = true; aiming = false; adsLerp = 0; combo = 0; comboT = 0; toastTimer = 0; shake = 0;
   ammo = MAG_SIZE; reloading = false; lastShot = -1; firing = false;
   time = 0; wave = 0; waveState = 'intermission'; nextWaveAt = 1.2;
   score = 0; kills = 0; shots = 0; hits = 0; lastHurt = -99;
@@ -901,7 +967,10 @@ function update(dt) {
   recoil *= Math.exp(-dt * 10);
   const bobY = moving ? Math.sin(bobPhase) * 0.045 : 0;
   camera.position.set(player.pos.x, 1.7 + jumpY + bobY, player.pos.z);
-  camera.rotation.set(pitch + recoil, yaw, 0);
+  shake *= Math.exp(-dt * 9);
+  const shx = shake > 0.002 ? rand(-shake, shake) : 0;
+  const shy = shake > 0.002 ? rand(-shake, shake) : 0;
+  camera.rotation.set(pitch + recoil + shx, yaw + shy, 0);
 
   /* --- 武器动画（后坐 / 摆动 / 换弹 / ADS） --- */
   kick *= Math.exp(-dt * 18);
