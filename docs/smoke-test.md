@@ -1,11 +1,11 @@
 # 自动化冒烟测试记录
 
 - 日期：2026-12-16
-- 版本：完整版 v3.6（四敌种：scout / gunner / heavy / bomber + 首领波 overlord / 双武器：脉冲步枪 + 泵动霰弹枪 / 战术手雷 G / 战术雷达小地图 / 首领血条 / 受击方向指示 / 波间倒计时 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
+- 版本：完整版 v3.7（四敌种：scout / gunner / heavy / bomber + 首领波 overlord / 三武器：脉冲步枪 + 泵动霰弹枪 + ARC 电磁炮 / 战术手雷 G / 战术雷达小地图 / 首领血条 / 受击方向指示 / 波间倒计时 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
 - 复现脚本：仓库 `tests/smoke_test.py`（`python3 tests/smoke_test.py [BASE_URL]`）
 - 环境：Linux VM · Python Playwright · Chromium headless（SwiftShader 软件渲染，约 20–36 FPS）
 - 窗口：1280 × 800；服务：`python3 -m http.server 8123`（仓库根目录）
-- 结果：**19 项全部通过，控制台零报错**（2026-12-16 晚 R9 复跑 19/19 PASS）
+- 结果：**20 项全部通过，控制台零报错**（2026-12-16 晚 R10 复跑 20/20 PASS）
 
 ## 测试步骤与结果
 
@@ -29,7 +29,8 @@
 | 16 | R8 自爆机：清场后在玩家正前方 3 m 生成 bomber → 等待近身自爆；再在 (9,14)/(10.5,14) 生成两架相距 1.5 m 的 bomber，`damageEnemy(0, 999)` 击毁第一架 | 第一架贴至 2.4 m 自爆：玩家掉血、自爆机从场上消失；击毁第一架后殉爆波及第二架（HP 48 被 59 伤带走），击杀 +2、场上清空、无重复计杀 | ✅ hp 100→86、敌机归零；连锁 kills 3→5、enemies=0 |
 | 17 | 第 4 波编成：`startWaveNow(4)` 清点 6 架敌人类型 | 1 heavy + 2 bomber + 1 gunner + 2 scout | ✅ ['bomber','bomber','gunner','heavy','scout','scout'] |
 | 18 | R9 战术雷达：重开进第 1 波，读 `#radar` canvas 尺寸 / 像素 / `#radar-count`，核对 `state().radarEnemies`；`killAll()` 后复查 | 200×200 canvas 存在且有绘制像素（>5000）、第 1 波 3 架敌机时计数=3 且 `radarEnemies=3`；清场后 `radarEnemies=0` | ✅ painted=24676，count 3→0 |
-| 19 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
+| 19 | R10 ARC 电磁炮：清场后在场内 (0,8)/(2.2,8) 生成两架 scout，`switchWeapon('rail')` 核对名称/弹药，`aimShoot` 对准第一架开火，开镜读 FOV | 切枪后武器 rail/5 发、HUD「电磁炮」；单发命中主目标（140 伤击杀）并经 4.5m 电弧跃迁带走第二架（55 伤），kills +2、敌机归零、弹药 5→4；电磁炮 ADS FOV→40°（实际采样 41，ads 0.98） | ✅ weapon=rail/5，kills 3→5，autoAmmo=4，enemies=0，adsFov=41 |
+| 20 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
 
 > 说明：SwiftShader 软件渲染下帧率低，`dt` 被钳制在 50 ms，游戏内时间比墙钟慢，所以等待类断言全部用轮询 `state()` 的游戏内状态，而非固定 sleep。
 
@@ -92,6 +93,7 @@ with sync_playwright() as p:
 - `docs/screenshot-grenade.png`：手雷爆炸瞬间（橙色冲击波球 + 粒子 + 冲击环）与右下角手雷 HUD「冷却 3.2s」
 - `docs/screenshot-bomber.png`：第 1 波自爆机红环贴脸来袭（HP 86，右侧红色受击方向弧，连击 ×3 toast）
 - `docs/screenshot-radar.png`：第 5 波左上角战术雷达（7 个彩色敌机光点、首领金色脉动点、掩体轮廓与玩家三角）+ 首领血条
+- `docs/screenshot-railgun.png`：ARC 电磁炮开火瞬间：手持蓝色双导轨电磁炮、3 个击杀冲击环与火花粒子、连击 ×6、HUD「电磁炮 4 / ∞」与「1/2/3 切枪」
 
 ---
 

@@ -15,6 +15,7 @@
 | R7 | 诊断「群怪只能靠枪打，缺范围战术手段」→ 战术手雷 | v3.4：G 键抛物线手雷（弹跳/掩体碰撞/1.6s 引信频闪）+ 5m 范围伤害 180→50 衰减 + 冲击波球 + 5s 冷却与 HUD；测试 16 项 | `6312fd4` |
 | R8 | 诊断「敌人只会远程对射，缺少近身压迫与连锁战术目标」→ 第 4 种敌人自爆机 | v3.5：bomber（48HP/3.2 速/红环频闪预警）2.4m 自爆；击毁殉爆 3.5m 内敌机 80→30 可连锁；第 4 波起编入；测试 18 项 | `5f684f0` |
 | R9 | 诊断「多面来袭时缺乏态势感知，不知道敌人方位」→ 战术雷达小地图 | v3.6：200×200 Canvas2D 旋转雷达（量程 19m、敌种配色、首领脉动/自爆机闪烁、出界贴边提示、掩体/弹丸/医疗包、敌机计数）；测试 19 项 | `dbf0b43` |
+| R10 | 诊断「只有步枪+霰弹两把武器，中远距离缺高伤特殊武器」→ 第三把武器 ARC 电磁炮 | v3.7：`3` 键切枪（蓝色双导轨 17 部件枪模）；单发 140 + 电弧跃迁 4.5m 内至多 2 个其他敌机各 55；5 发 / 2.1s 换弹 / 专属 40° 开镜；Q 三武器循环；测试 20 项 | `882ec4a` |
 
 ---
 
@@ -216,11 +217,34 @@
 
 ---
 
+## R10 · 第三把武器「ARC 电磁炮」：连锁电弧与 40° 专属开镜
+
+**问题诊断（对照 3A FPS 的武器树）**
+1. 只有全自动步枪和近距霰弹枪，中远距离缺少「高伤害、慢节奏」的重武器，面对重装机 / 首领时点射时间长；
+2. 两把武器共享同一套 56° 开镜，缺少差异化瞄准倍率与视觉个性。
+
+**下达给模型的 Prompt（R10 原文）**
+```text
+给 NEON RANGE 增加第三把武器 ARC 电磁炮（rail），纯基础几何体与 Web Audio 合成：
+1) WEAPON_DEFS.rail = { name:'电磁炮', mag:5, fire:1.10, reload:2.10, pellets:1, spread:0, dmg:140, lowAmmo:1, kick:3, adsFov:40 }；WEAPON_ORDER=['rifle','shotgun','rail']；ammoBy 加 rail:5；state() 加 railAmmo；resetGame 重置；KeyQ 改为按 WEAPON_ORDER 循环；Digit3 → rail；ammo-hint 改「R 换弹 · 1/2/3 切枪」；菜单操作表改「1 2 3 切枪（步枪 / 霰弹枪 / 电磁炮）」。
+2) 枪模 railGroup（蓝色能量灯）：双平行长导轨（左右圆柱 0.78）、中央能量槽 #93c5fd、三电容环 + 枪口能量环（TorusGeometry）、瞄准镜筒 + 物镜片、握把/枪托/电容弹匣、左右蓝灯条、双手手套；applyWeaponVisual 同步 railGroup.visible。
+3) 音效 Sfx.rail()（1900→140Hz 锯齿 + 3200→280 正弦 + 带通噪声）与 Sfx.arc()（高通噪声 + 短促方波）。
+4) railShot(targets)：从屏幕中心 raycast 主目标，命中结算 140 伤（hits+1、命中标记、蓝色粒子），未命中打环境火花；muzzlePos→命中点绘制加色光柱（CylinderGeometry 朝向射线、0.18s 淡出）；若命中敌人，以其位置为源，在 enemies 中筛选 4.5m 内最近至多 2 个其他存活敌机，各造成 55 伤害、从源画随机抖动的 6 段折线电弧（Line，0.16s 淡出）、播放 arc 音效、可连锁击杀并正常计分。tryShoot 中 rail 分支提前 return（在霰弹弹丸循环之前）。
+5) ADS 目标 FOV 改为按武器 76-(76-(adsFov||56))*adsLerp，步枪/霰弹仍 56°，电磁炮 40°。
+6) 测试钩子 aimShoot(x,y,z)：同帧设置 yaw/pitch/相机矩阵并直接调用 tryShoot（避免等待帧时目标移动）；测试脚本新增第 19 项：切电磁炮核对名称/5 发→场中 (0,8)/(2.2,8) 两架 scout→aimShoot 第一架→主目标 140 击杀 + 电弧 55 带走第二架（kills+2、敌机 0、弹药 4）→ADS FOV≈40°；全量 20 项 PASS、零报错；截 docs/screenshot-railgun.png。
+```
+
+**模型产出**：`WEAPON_DEFS.rail` / `WEAPON_ORDER` / `ammoBy.rail`；`railGroup` 17 部件蓝色枪模；`Sfx.rail()/arc()`；`addRailBeam()/addArcLine()/railShot()`；`tryShoot` rail 分支与 ADS 分武器 FOV；测试钩子 `aimShoot()`；`tests/smoke_test.py` 扩至 20 项。
+
+**验证结果**：`tests/smoke_test.py` **20/20 PASS**（rail/5 发、单发连锁双杀 kills 3→5、弹药 5→4、ADS FOV 41@ads0.98）、控制台零报错；截图 `docs/screenshot-railgun.png`（手持电磁炮、三连杀冲击环、连击 ×6、HUD 电磁炮 4/∞）。**提交 `882ec4a`**。
+
+---
+
 ## 轨迹可核验方式
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0 → dbf0b43
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0 → dbf0b43 → 882ec4a
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
 git show --stat 783403a     # R4 改了什么
@@ -229,5 +253,6 @@ git show --stat 4146025     # R6 改了什么
 git show --stat 6312fd4     # R7 改了什么
 git show --stat 5f684f0     # R8 改了什么
 git show --stat dbf0b43     # R9 改了什么
+git show --stat 882ec4a     # R10 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。
