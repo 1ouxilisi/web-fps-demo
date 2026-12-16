@@ -1,7 +1,7 @@
 # NEON RANGE — 浏览器端 3D FPS 靶场
 
 > 纯前端 3D 第一人称射击游戏：**Three.js + WebGL + Web Audio**。
-> 场景、贴图、武器、双手、敌人、粒子、音效**全部由代码生成**，仓库里没有一张图片、一个模型、一段音频文件。
+> 场景、贴图、双武器（脉冲步枪 + 泵动霰弹枪）、双手、敌人、粒子、音效**全部由代码生成**，仓库里没有一张图片、一个模型、一段音频文件。
 
 在线试玩（GitHub Pages）：**https://1ouxilisi.github.io/web-fps-demo/**
 
@@ -9,6 +9,7 @@
 ![combat](docs/screenshot-combat.png)
 ![ads](docs/screenshot-ads.png)
 ![boss](docs/screenshot-boss.png)
+![shotgun](docs/screenshot-shotgun.png)
 
 ## 快速开始
 
@@ -29,9 +30,10 @@ python3 -m http.server 8080
 | --- | --- |
 | `W` `A` `S` `D` | 移动 |
 | 鼠标 | 左右 / 上下瞄准（Pointer Lock），灵敏度可在菜单调节并本地记忆 |
-| 鼠标左键 | 射击（按住连发，30 发弹匣，打空自动换弹） |
+| 鼠标左键 | 射击（脉冲步枪按住连发 30 发；霰弹枪单发 8 弹丸、6 发泵动，打空自动换弹） |
 | 鼠标右键 | 开镜瞄准（ADS：FOV 76°→56°，武器居中，准星收起） |
-| `R` | 手动换弹（1.25 s，带武器倾斜换弹动画，期间不能开火） |
+| `R` | 手动换弹（步枪 1.25 s / 霰弹枪 1.55 s，带武器倾斜换弹动画，期间不能开火） |
+| `1` `2` / `Q` | 切换主武器：`1` 脉冲步枪、`2` 泵动霰弹枪、`Q` 快速互换（各武器弹药独立保留） |
 | `Space` | 跳跃（重力落地） |
 | `Shift` | 冲刺 |
 | `Esc` | 退出鼠标锁定并暂停 |
@@ -52,7 +54,14 @@ python3 -m http.server 8080
 - **连击计分**：3.2 秒内连续击杀，连击 ×2 / ×3 / ×4（封顶 ×4），屏幕中部弹出「连击 ×N +分数」，HUD 顶部显示当前 COMBO。
 - **击杀冲击波**：击杀瞬间以敌人环色生成朝向相机的扩散环（0.45 s 内放大 5.6 倍并淡出）。
 - **医疗包掉落**：击杀时若玩家未满血，28% 概率掉落绿色医疗包（存活 18 s），走近 1.15 m 自动拾取 +25 HP 并弹出「+25 HP」提示。
-- **武器**：单发 26 伤害，弹药 30 / ∞，`R` 换弹；命中闪白、溅火花并出现命中/击杀标记，击杀有爆炸粒子；枪模由 6 个基础几何体部件 + 双手手套 + 两条前臂拼成。
+- **双武器**：
+
+  | 武器 | 弹匣 | 射击间隔 | 伤害 | 特性 | 换弹 |
+  | --- | --- | --- | --- | --- | --- |
+  | `rifle` 脉冲步枪（青色灯条） | 30 | 0.11 s 全自动 | 单发 26 | 远距精准、ADS 开镜 | 1.25 s |
+  | `shotgun` 泵动霰弹枪（橙色灯条） | 6 | 0.78 s 泵动 | 8 弹丸 × 13（全中 104） | 近距扇形散射、可一枪多杀、后坐与震动 2.1 倍 | 1.55 s |
+
+  按 `1` / `2` / `Q` 切枪，各武器弹药独立保留；命中闪白、溅火花并出现命中/击杀标记，击杀有爆炸粒子；两把枪均由基础几何体拼装（步枪 11 部件；霰弹枪 粗枪管/管状弹仓/泵动护木/机匣/双橙色灯条/握把/枪托/准星/枪口箍 + 手套）并共用双手前臂。
 - **玩家**：100 HP；5 s 内未受伤则每秒回 5 HP；HP 0 进入结算面板（得分 / 击杀 / 命中率 / 到达波次），打破纪录显示「新纪录！」。
 - **设置与记忆**：菜单内提供「鼠标灵敏度 0.5–3.0」「主音量 0–100%」两个滑块，调整即时生效并写入 `localStorage`；历史最高分同样本地保存。
 
@@ -62,10 +71,10 @@ python3 -m http.server 8080
 | --- | --- |
 | 渲染 | Three.js r160（`vendor/three.module.min.js` 本地化，无 CDN 依赖），WebGLRenderer + PCF 软阴影 + ACES 色调映射 |
 | 贴图 | **全部 Canvas2D 运行时绘制**：`floorTex`（网格地坪）、`wallTex`（墙板）、`crateTex`（掩体）、`flashTex`（枪口焰径向渐变）→ `THREE.CanvasTexture` |
-| 几何体 | 全部由 `BoxGeometry` / `CylinderGeometry` / `IcosahedronGeometry` / `TorusGeometry` / `SphereGeometry` / `PlaneGeometry` / `OctahedronGeometry` / `RingGeometry` 代码拼装：枪模 11 部件（机匣/导轨/枪管/握把/灯条/准星/全息环/弹匣/枪托/制退器/侧导轨）+ 手套/前臂、四种无人机（核心/环/眼/侧翼）、掩体、围墙、霓虹灯带、文字灯牌、医疗包、冲击波环 |
-| 音频 | **零音频文件**：`Sfx` 类用 Web Audio API 的 `OscillatorNode` + 噪声 `AudioBuffer` + `BiquadFilter` + 增益包络现场合成枪声、命中、击杀、敌人开火、受伤、换弹、空仓、脚步、拾取、波次开始与环境底噪（11 种音效） |
-| 交互 | Pointer Lock 鼠标视角（欧拉 `YXZ`、俯仰限幅、灵敏度倍率）、WASD 平面移动、AABB 掩体碰撞（X/Z 分轴解算）、冲刺、跳跃（重力 15 m/s²）、右键 ADS 开镜、武器后坐/摆动/换弹动画 |
-| 命中 | `Raycaster.setFromCamera(屏幕中心)` 对「环境网格 + 敌人组」求交；命中敌人的子网格后沿 `userData.enemy` 回溯到敌人实例 |
+| 几何体 | 全部由 `BoxGeometry` / `CylinderGeometry` / `IcosahedronGeometry` / `TorusGeometry` / `SphereGeometry` / `PlaneGeometry` / `OctahedronGeometry` / `RingGeometry` 代码拼装：步枪 11 部件 + 霰弹枪 11 部件 + 手套/前臂、四种无人机（核心/环/眼/侧翼）、掩体、围墙、霓虹灯带、文字灯牌、医疗包、冲击波环 |
+| 音频 | **零音频文件**：`Sfx` 类用 Web Audio API 的 `OscillatorNode` + 噪声 `AudioBuffer` + `BiquadFilter` + 增益包络现场合成枪声、霰弹枪爆发、切枪、命中、击杀、敌人开火、受伤、换弹、空仓、脚步、拾取、波次开始与环境底噪（13 种音效） |
+| 交互 | Pointer Lock 鼠标视角（欧拉 `YXZ`、俯仰限幅、灵敏度倍率；不可用时自动降级自由鼠标）、WASD 平面移动、AABB 掩体碰撞（X/Z 分轴解算）、冲刺、跳跃（重力 15 m/s²）、右键 ADS 开镜、`1/2/Q` 双武器切换、武器后坐/摆动/换弹动画 |
+| 命中 | `Raycaster.setFromCamera(NDC)` 对「环境网格 + 敌人组」求交：步枪打屏幕中心；霰弹枪按弹丸循环 8 条带随机散布（±0.06 NDC）的射线、逐弹丸结算伤害（可一枪多杀）；命中敌人的子网格后沿 `userData.enemy` 回溯到敌人实例 |
 | 特效 | 弹道曳光（`THREE.Line` 60 ms 淡出）、爆炸/火花粒子池、击杀冲击波环（`RingGeometry` + `AdditiveBlending`）、枪口闪光贴片 + `PointLight` 瞬时光照、受伤红色渐晕、命中/击杀标记、toast 提示条；`#app canvas` 加 `saturate(1.12) contrast(1.04)` 后期滤镜 |
 | 状态 | `menu → playing ↔ paused → over` 状态机；`localStorage` 保存最高分 / 灵敏度 / 音量（读取均有异常保护） |
 | 性能 | 复用几何体与材质、弹丸/粒子池化、`devicePixelRatio` 上限 2、`dt` 上限 50 ms 防掉帧穿透 |
@@ -76,7 +85,8 @@ python3 -m http.server 8080
 web-fps-demo/
 ├── index.html               # 页面骨架 + HUD + 菜单/暂停/结算面板（含设置滑块）
 ├── styles.css               # UI 样式（霓虹 HUD、准星/ADS 态、toast、面板、设置）
-├── src/main.js              # 游戏主体（约 1080 行，含 13 个分区）
+├── src/main.js              # 游戏主体（约 1300 行，含 13 个分区）
+├── tests/smoke_test.py      # Playwright 无头冒烟测试脚本（14 项，可直接运行）
 ├── vendor/three.module.min.js  # Three.js r160（MIT，本地化）
 ├── docs/
 │   ├── 首轮构建Prompt.md      # 可直接交给模型的首轮构建 Prompt（报名附件）
@@ -85,11 +95,12 @@ web-fps-demo/
 │   ├── 试标准备.md            # 试标预演提纲与交付清单
 │   ├── 报名要求对照与核验指引.md  # 四条报名要求逐条对照 + 核验命令
 │   ├── NEON_RANGE_作品集.pdf   # 4 页图文作品集（含实机截图）
-│   ├── smoke-test.md        # 自动化冒烟测试记录（13 项）
+│   ├── smoke-test.md        # 自动化冒烟测试记录（14 项）
 │   ├── screenshot-menu.png
 │   ├── screenshot-combat.png
 │   ├── screenshot-ads.png
-│   └── screenshot-boss.png
+│   ├── screenshot-boss.png
+│   └── screenshot-shotgun.png
 ├── LICENSE                  # MIT
 └── README.md
 ```
@@ -123,11 +134,12 @@ __neonRangeTest.killAll();                  // 清场触发下一波
 __neonRangeTest.press(code, down);          // 模拟按键（如 'Space'）
 __neonRangeTest.setAds(on);                 // 开/关镜
 __neonRangeTest.reload();                   // 换弹
+__neonRangeTest.switchWeapon('shotgun');    // 切换武器（'rifle' | 'shotgun'）
 __neonRangeTest.dropPickup();               // 在玩家脚下生成医疗包
 __neonRangeTest.startWaveNow(n);            // 直接跳到第 n 波
 ```
 
-最近一次记录见 `docs/smoke-test.md`：13 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、控制台零报错）。四轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
+最近一次记录见 `docs/smoke-test.md`：14 项全部通过（菜单/设置持久化、第 1 波编成、ADS、跳跃、换弹、医疗包、连击计分、第 3 波编成、敌人开火、第 5 波首领编成与血量、结算与最高分、双武器切换/独立弹药/霰弹 8 弹丸命中/霰弹换弹、控制台零报错）；完整脚本见 `tests/smoke_test.py`（`python3 tests/smoke_test.py` 即可复跑）。五轮迭代过程见 `docs/多轮Prompt迭代记录.md`。
 
 ## 说明
 
@@ -139,4 +151,4 @@ __neonRangeTest.startWaveNow(n);            // 直接跳到第 n 波
 - **画面风格为何是几何霓虹风**：本项目严格遵循「不使用外部 GLB 模型、贴图、音频文件」的约束——枪械 / 双手前臂 / 无人机 / 医疗包 / 掩体全部由 Three.js 基础几何体拼装，贴图全部由 Canvas2D 运行时绘制，音效全部由 Web Audio 实时合成，因此视觉上呈现为低多边形霓虹几何风，而不是写实贴图风。
 - **截图为何偏暗、帧率偏低**：截图由无显卡的云主机以 headless Chromium + SwiftShader 软件渲染生成（约 20–36 FPS，`dt` 被钳制在 50 ms）；游戏内已把曝光（`toneMappingExposure 1.35`）与灯光调亮，真实桌面浏览器（GPU 硬件加速）下画面更亮、更流畅。
 - **运行环境**：面向桌面浏览器（Chrome / Edge / Firefox），使用 Pointer Lock（鼠标锁定）与 WebGL；指针锁定不可用时自动降级为自由鼠标模式（降级后光标停在屏幕边缘时需稍微回移，推荐桌面浏览器直接打开以获最佳体验）；手机浏览器未适配触控，请用电脑打开在线试玩。
-- **项目周期说明**：项目为 2026-12-16 当天完成的两轮迭代（基础版 → 完整版 v2），全部提交记录（`git log`）、测试记录与实机截图均在公开仓库中可核验。
+- **项目周期说明**：项目为 2026-12-16 当天完成的多轮迭代（R1 基础版 → R2 完整版 v2 → R3 画质补强 → R4 完成度补强 → R5 双武器），全部提交记录（`git log`）、测试记录与实机截图均在公开仓库中可核验。
