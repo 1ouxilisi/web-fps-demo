@@ -1,11 +1,11 @@
 # 自动化冒烟测试记录
 
 - 日期：2026-12-16
-- 版本：完整版 v3.4（三敌种 + 首领波 overlord / 双武器：脉冲步枪 + 泵动霰弹枪 / 战术手雷 G / 首领血条 / 受击方向指示 / 波间倒计时 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
+- 版本：完整版 v3.5（四敌种：scout / gunner / heavy / bomber + 首领波 overlord / 双武器：脉冲步枪 + 泵动霰弹枪 / 战术手雷 G / 首领血条 / 受击方向指示 / 波间倒计时 / ADS / 跳跃 / 换弹与双手动画 / 连击计分 / 医疗包 / 设置 / 最高分 / 星空穹顶与霓虹灯牌 / 冲击波环 / 画面滤镜）
 - 复现脚本：仓库 `tests/smoke_test.py`（`python3 tests/smoke_test.py [BASE_URL]`）
 - 环境：Linux VM · Python Playwright · Chromium headless（SwiftShader 软件渲染，约 20–36 FPS）
 - 窗口：1280 × 800；服务：`python3 -m http.server 8123`（仓库根目录）
-- 结果：**16 项全部通过，控制台零报错**（2026-12-16 晚 R7 复跑 16/16 PASS）
+- 结果：**18 项全部通过，控制台零报错**（2026-12-16 晚 R8 复跑 18/18 PASS）
 
 ## 测试步骤与结果
 
@@ -26,7 +26,9 @@
 | 13 | 双武器（R5）：`switchWeapon('shotgun')` → 瞄准一架 scout 开火 → 换弹 → 切回步枪 | 切枪后 ammo=6、HUD 武器名「霰弹枪」；开火 shots+1、ammo=5、8 弹丸命中扣血/击杀；霰弹换弹 1.55 s(游戏时) 回满 6；切回步枪 ammo 仍 30 | ✅ `e0 hp 36→0`（散射命中击杀）、`shotgunAmmo 6→5→6`、`back=rifle/30` |
 | 14 | R6 战斗 HUD：重开后休整期看倒计时 → 第 1 波开战后隐藏；`startWaveNow(5)` 看首领血条 → `damageEnemy(overlord,360)` → `killAll()`；`setView(0,0)` 后 `hurtFrom(5, 10, 14)` 模拟正右方来袭 | 倒计时显示「下一波 x.xs」并在开波后隐藏；血条 `720/720`（100%）→ `360/720`（50%）→ 清场隐藏；受击方向指示 `rotate(90deg)` 显示、HP −5、约 0.9s(游戏时) 后淡出 | ✅ 倒计时 1.1s→hidden；血条 720→360(50%)→hidden；指示 rotate(90deg) show→hidden |
 | 15 | R7 战术手雷：重开后核对 HUD「就绪」→ 真实 `throwGrenade()` 投掷 → 核对手雷数量/冷却/HUD 冷却文字 → 冷却中二次投掷 → `grenadeAt(第一架敌机 x,z, 0.2s)` 短引信贴脸爆炸 | 初始 `grenadeCd=0`、HUD 显示「就绪」；投掷返回 true、场上 1 枚、冷却 ≥4s、HUD 显示「冷却 x.xs」且 toast 提示冷却；二次投掷被拒（仍 1 枚）；0.2s 引信爆炸后击杀 ≥1 架敌机 | ✅ total cd=4.95→4.9s，二次投掷 false，击杀 0→1、敌机 3→2 |
-| 16 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
+| 16 | R8 自爆机：清场后在玩家正前方 3 m 生成 bomber → 等待近身自爆；再在 (9,14)/(10.5,14) 生成两架相距 1.5 m 的 bomber，`damageEnemy(0, 999)` 击毁第一架 | 第一架贴至 2.4 m 自爆：玩家掉血、自爆机从场上消失；击毁第一架后殉爆波及第二架（HP 48 被 59 伤带走），击杀 +2、场上清空、无重复计杀 | ✅ hp 100→86、敌机归零；连锁 kills 3→5、enemies=0 |
+| 17 | 第 4 波编成：`startWaveNow(4)` 清点 6 架敌人类型 | 1 heavy + 2 bomber + 1 gunner + 2 scout | ✅ ['bomber','bomber','gunner','heavy','scout','scout'] |
+| 18 | 页面错误 | 0 console error / 0 pageerror | ✅ 无 |
 
 > 说明：SwiftShader 软件渲染下帧率低，`dt` 被钳制在 50 ms，游戏内时间比墙钟慢，所以等待类断言全部用轮询 `state()` 的游戏内状态，而非固定 sleep。
 
@@ -87,6 +89,7 @@ with sync_playwright() as p:
 - `docs/screenshot-shotgun.png`：第 2 波手持泵动霰弹枪（橙色能量条枪模、HUD 武器名「霰弹枪」与 6 发弹药、切枪 toast）
 - `docs/screenshot-boss-hud.png`：第 5 波首领血条（390/720，约 54%）+ 右侧受击方向红弧 + 红色渐晕 + 首领来袭横幅
 - `docs/screenshot-grenade.png`：手雷爆炸瞬间（橙色冲击波球 + 粒子 + 冲击环）与右下角手雷 HUD「冷却 3.2s」
+- `docs/screenshot-bomber.png`：第 1 波自爆机红环贴脸来袭（HP 86，右侧红色受击方向弧，连击 ×3 toast）
 
 ---
 

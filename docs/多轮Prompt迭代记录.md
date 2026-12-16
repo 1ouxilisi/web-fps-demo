@@ -13,6 +13,7 @@
 | R5 | 诊断「只有一把武器，中后期缺战术变化」→ 双武器系统 | v3.2：泵动霰弹枪（6 发 / 8 弹丸 / 13 伤每丸）+ 1/2/Q 切枪 + 独立弹药 + 独立枪模与音效；14 项测试脚本入库 | `a10caac` |
 | R6 | 诊断「缺少 Boss 血条、受击来向、波间节奏提示」→ 战斗 HUD 补全 | v3.3：首领血条（实时刷新/清场隐藏）+ 受击方向红弧（按相机 yaw 计算，0.9s 淡出）+ 波间倒计时；测试 15 项 | `4146025` |
 | R7 | 诊断「群怪只能靠枪打，缺范围战术手段」→ 战术手雷 | v3.4：G 键抛物线手雷（弹跳/掩体碰撞/1.6s 引信频闪）+ 5m 范围伤害 180→50 衰减 + 冲击波球 + 5s 冷却与 HUD；测试 16 项 | `6312fd4` |
+| R8 | 诊断「敌人只会远程对射，缺少近身压迫与连锁战术目标」→ 第 4 种敌人自爆机 | v3.5：bomber（48HP/3.2 速/红环频闪预警）2.4m 自爆；击毁殉爆 3.5m 内敌机 80→30 可连锁；第 4 波起编入；测试 18 项 | `5f684f0` |
 
 ---
 
@@ -170,16 +171,40 @@
 
 ---
 
+## R8 · 第 4 种敌人「自爆机」：贴脸自爆、红环预警与击毁殉爆连锁
+
+**问题诊断（对照 3A FPS 的敌人编成与威胁层次）**
+1. 现有 scout / gunner / heavy 都靠弹丸远程对射，玩家站在中距离点射即可，缺少「必须优先处理、会逼你走位」的近身威胁；
+2. 缺少会连锁反应的目标——击毁一架能带走邻近敌机的战术爽感。
+
+**下达给模型的 Prompt（R8 原文）**
+```text
+给 NEON RANGE 增加第 4 种常规敌人自爆机 bomber（不改动既有敌人数值与波次断言）：
+1) ENEMY_TYPES.bomber = { hp:48, speed:3.2, ring:0xef4444 红环, core:0x450a0a, eye:0xfef08a, dmg:20, fireMin/Max:99, scale:0.95, score:200 }。spawnEnemy(typeKey, waveNo, px, pz) 支持可选坐标，未传仍随机环形出生。
+2) 波次编成 waveComposition：在 heavy 之后、gunner 之前插入规则 `n>=4 && i%4===1 → bomber`（第 1 波 3 scout、第 3 波编成保持不变；第 4 波 = 1 heavy+2 bomber+1 gunner+2 scout；第 5 波 7 架仍含 1 overlord）。
+3) 行为：bomber 不发射弹丸，始终以全速朝玩家逼近（仅轻微蛇形 strafe 0.35）；水平距离 <=2.4m 调用 bomberDetonate(e) 自爆并从 enemies 移除、不计击杀分；接近过程中红环 scale 与核心 emissiveIntensity 随距离越近频闪越快作为预警（continue 跳过射击计时）。
+4) bomberBurst(e,pos)：红色冲击波球 spawnBlastWave(pos, 0xff5a3a) + 红色冲击环 spawnShock + 20/12 粒子 + sfx.boom()；对 3.5m 内其他存活敌机造成 80→30 线性衰减伤害（hp<=0 调 killEnemy 可连锁）；对 4.2m 内玩家造成 8→20 线性衰减伤害（调用 hurt(dmg,pos) 带受击方向）；按距离叠加 shake。
+5) killEnemy 增加 `if (e.dead) return` 防重入；击毁 bomber 时在移除后调用 bomberBurst(e, deadPos) 触发殉爆；damage 循环用 enemies.slice() 防止递归修改数组出错。
+6) 测试钩子 spawnEnemyAt(type,x,z)；测试脚本新增第 16 项（近身 2.4m 自爆伤玩家并消失；两架相距 1.5m 击毁一架殉爆连锁带走另一架，kills+2 且无重复计数）与第 17 项（第 4 波 6 架 = heavy/bomber×2/gunner/scout×2）；全量 18 项 PASS、零报错；截 docs/screenshot-bomber.png。
+```
+
+**模型产出**：`ENEMY_TYPES.bomber`；`waveComposition` bomber 规则；`spawnEnemy` 可选坐标；`killEnemy` 防重入 + 殉爆触发；`bomberBurst()` / `bomberDetonate()`；bomber 逼近/频闪预警 update 分支；`spawnBlastWave(pos,color)` 颜色参数；测试钩子 `spawnEnemyAt()`；`tests/smoke_test.py` 扩至 18 项。
+
+**验证结果**：`tests/smoke_test.py` **18/18 PASS**（近身自爆 hp 100→86、敌机归零；殉爆连锁 kills 3→5、enemies=0；第 4 波编成正确）、控制台零报错；截图 `docs/screenshot-bomber.png`（红环自爆机贴脸来袭 + 受击方向红弧）。**提交 `5f684f0`**。
+
+---
+
 ## 轨迹可核验方式
 
 ```bash
 git clone https://github.com/1ouxilisi/web-fps-demo.git && cd web-fps-demo
-git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4
+git log --oneline          # c64e64e → c054978 → 1fff537 → 783403a → a10caac → 4146025 → 6312fd4 → 5f684f0
 git show --stat c054978     # R2 改了什么
 git show --stat 1fff537     # R3 改了什么
 git show --stat 783403a     # R4 改了什么
 git show --stat a10caac     # R5 改了什么
 git show --stat 4146025     # R6 改了什么
 git show --stat 6312fd4     # R7 改了什么
+git show --stat 5f684f0     # R8 改了什么
 ```
 每轮后的 `docs/smoke-test.md`、`docs/screenshot-*.png` 也在对应提交里，可与当轮 Prompt 逐条对照。
