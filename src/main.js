@@ -512,7 +512,8 @@ const ENEMY_TYPES = {
 
 function spawnEnemy(typeKey, waveNo, px, pz) {
   const def = ENEMY_TYPES[typeKey];
-  const hp = Math.round(def.hp * (1 + 0.05 * Math.max(0, waveNo - 1)));
+  const diffMul = DIFFICULTIES[difficulty];
+  const hp = Math.round(def.hp * (1 + 0.05 * Math.max(0, waveNo - 1)) * diffMul.hp);
   const grp = new THREE.Group();
   grp.scale.setScalar(def.scale);
 
@@ -553,10 +554,10 @@ function spawnEnemy(typeKey, waveNo, px, pz) {
     obj: grp, body, ring, coreMat,
     type: typeKey,
     hp, maxHp: hp,
-    speed: def.speed + Math.min(waveNo * 0.08, 0.8),
+    speed: (def.speed + Math.min(waveNo * 0.08, 0.8)) * diffMul.speed,
     phase: rand(0, 6),
     shootTimer: rand(1.2, 2.4),
-    dmg: def.dmg, fireMin: def.fireMin, fireMax: def.fireMax,
+    dmg: Math.round(def.dmg * diffMul.dmg), fireMin: def.fireMin, fireMax: def.fireMax,
     projScale: def.projScale, scoreBase: def.score,
     dead: false,
     flash: 0,
@@ -615,7 +616,7 @@ function killEnemy(e) {
   if (combo > 0 && time <= comboT) combo += 1; else combo = 1;
   comboT = time + 3.2;
   const mult = Math.min(combo, 4);
-  const gained = e.scoreBase * mult;
+  const gained = Math.round(e.scoreBase * mult * DIFFICULTIES[difficulty].score);
   score += gained;
   kills += 1;
   sfx.kill();
@@ -870,6 +871,29 @@ volEl.addEventListener('input', () => {
   try { localStorage.setItem('neon_vol', String(masterVol)); } catch (e) {}
 });
 
+/* ---------- R11：难度选择（标准 / 老兵 / 噩梦），localStorage 记忆 ---------- */
+const DIFFICULTIES = {
+  normal:    { name: '标准', hp: 1,    dmg: 1,   speed: 1,    score: 1,    desc: '标准：敌人血量 / 伤害 / 速度 ×1.0，得分 ×1.0 —— 原汁原味' },
+  veteran:   { name: '老兵', hp: 1.25, dmg: 1.2, speed: 1.08, score: 1.25, desc: '老兵：敌人血量 ×1.25 / 伤害 ×1.2 / 速度 ×1.08，得分 ×1.25' },
+  nightmare: { name: '噩梦', hp: 1.5,  dmg: 1.4, speed: 1.15, score: 1.6,  desc: '噩梦：敌人血量 ×1.5 / 伤害 ×1.4 / 速度 ×1.15，得分 ×1.6' },
+};
+let difficulty = 'normal';
+try { const d0 = localStorage.getItem('neon_diff'); if (DIFFICULTIES[d0]) difficulty = d0; } catch (e) { /* ignore */ }
+const diffBtns = Array.from(document.querySelectorAll('.diff-btn'));
+function applyDifficultyUI() {
+  diffBtns.forEach((b) => b.classList.toggle('active', b.dataset.diff === difficulty));
+  const el = $('diff-desc'); if (el) el.textContent = DIFFICULTIES[difficulty].desc;
+}
+function selectDifficulty(key) {
+  if (!DIFFICULTIES[key]) return false;
+  difficulty = key;
+  applyDifficultyUI();
+  try { localStorage.setItem('neon_diff', key); } catch (e) { /* ignore */ }
+  return true;
+}
+diffBtns.forEach((b) => b.addEventListener('click', () => selectDifficulty(b.dataset.diff)));
+applyDifficultyUI();
+
 /* ============================================================
  * 8. 射击 / 换弹
  * ============================================================ */
@@ -1105,8 +1129,19 @@ function hurt(n, src) {
   if (player.hp <= 0) { player.hp = 0; gameOver(); }
 }
 
+function computeRank(sc) {
+  if (sc >= 6500) return { rank: 'S', title: '战术大师' };
+  if (sc >= 3500) return { rank: 'A', title: '精英特工' };
+  if (sc >= 1500) return { rank: 'B', title: '可靠战力' };
+  return { rank: 'C', title: '新兵上阵' };
+}
+
 function gameOver() {
   state = 'over';
+  const rk = computeRank(score);
+  $('final-rank').textContent = rk.rank;
+  $('final-rank').dataset.rank = rk.rank;
+  $('rank-title').textContent = rk.title;
   if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
   const isBest = score > bestScore;
   if (isBest) {
@@ -1706,7 +1741,7 @@ window.__neonRangeTest = {
     return { state, wave, waveState, score, kills, shots, hits, hp: player.hp, ammo, enemies: enemies.length, projectiles: projectiles.length,
       x: player.pos.x, z: player.pos.z, combo, pickups: pickups.length, jumpY: +jumpY.toFixed(2), ads: +adsLerp.toFixed(2), fov: Math.round(camera.fov), reloading,
       weapon: curWeapon, rifleAmmo: curWeapon === 'rifle' ? ammo : ammoBy.rifle, shotgunAmmo: curWeapon === 'shotgun' ? ammo : ammoBy.shotgun, railAmmo: curWeapon === 'rail' ? ammo : ammoBy.rail,
-      grenadeCd: +grenadeCd.toFixed(2), grenades: grenades.length, radarEnemies: radarEnemyCount };
+      grenadeCd: +grenadeCd.toFixed(2), grenades: grenades.length, radarEnemies: radarEnemyCount, difficulty };
   },
   teleport(x, z) { player.pos.set(x, 0, z); },
   setView(y, p) { yaw = y; pitch = p; },
@@ -1726,6 +1761,8 @@ window.__neonRangeTest = {
   throwGrenade() { return throwGrenade(); },
   grenadeAt(x, z, fuse) { return spawnGrenade(new THREE.Vector3(x, 0.12, z), new THREE.Vector3(0, 0, 0), fuse); },
   spawnEnemyAt(typeKey, x, z) { return spawnEnemy(typeKey, wave || 1, x, z); },
+  setDifficulty(key) { return selectDifficulty(key); },
+  rankFor(sc) { return computeRank(sc).rank; },
   aimShoot(x, y, z) {
     const ex = player.pos.x, ey = 1.7 + jumpY, ez = player.pos.z;
     const dx = x - ex, dy = y - ey, dz = z - ez;

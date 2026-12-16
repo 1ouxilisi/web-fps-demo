@@ -361,8 +361,44 @@ def main():
         check("19 ARC 电磁炮：切枪→电磁炮/5发、单发击杀主目标并经电弧连锁带走 2.2m 外第二架（kills+2）、开镜 FOV→40°",
               ok_rail, f"weapon={st_rail['weapon']}/{st_rail['ammo']} name={rail_name} kills {k0}→{st_after['kills']} autoAmmo={st_after['ammo']} enemies={st_after['enemies']} adsFov={fov_rail}")
 
-        # 20. 控制台零报错
-        check("20 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
+        # 20. R11 难度系统：UI 选择/持久化、老兵 1.25× 血量与得分、噩梦 1.5× 血量
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        page.evaluate("() => document.querySelector('.diff-btn[data-diff=\"veteran\"]').click()")
+        time.sleep(0.2)
+        diff_ui = page.evaluate("() => ({ active: (document.querySelector('.diff-btn.active') || {}).dataset.diff, desc: document.querySelector('#diff-desc').textContent, saved: localStorage.getItem('neon_diff') })")
+        page.evaluate("() => { const t = window.__neonRangeTest; t.startWithoutPointerLock(); t.startWaveNow(1); }")
+        wait_for(page, lambda s: s["wave"] == 1 and s["enemies"] == 3, 30)
+        info_v = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        page.evaluate("() => window.__neonRangeTest.killAll()")
+        time.sleep(0.3)
+        st_v = S(page)
+        page.evaluate("() => { document.querySelector('.diff-btn[data-diff=\"nightmare\"]').click(); const t = window.__neonRangeTest; t.startWithoutPointerLock(); t.startWaveNow(1); }")
+        wait_for(page, lambda s: s["enemies"] == 3, 30)
+        info_n = page.evaluate("() => window.__neonRangeTest.enemyInfo()")
+        page.evaluate("() => document.querySelector('.diff-btn[data-diff=\"normal\"]').click()")
+        time.sleep(0.2)
+        diff_after = page.evaluate("() => ({ active: (document.querySelector('.diff-btn.active') || {}).dataset.diff, saved: localStorage.getItem('neon_diff') })")
+        ok_diff = (diff_ui["active"] == "veteran" and diff_ui["saved"] == "veteran" and "1.25" in diff_ui["desc"]
+                   and st_v["difficulty"] == "veteran" and all(e["maxHp"] == 45 for e in info_v)
+                   and st_v["kills"] == 3 and st_v["score"] == 750
+                   and all(e["maxHp"] == 54 for e in info_n)
+                   and diff_after["active"] == "normal" and diff_after["saved"] == "normal")
+        check("20 难度系统：点选老兵→持久化+血量45(×1.25)+3杀得分750(×1.25)；噩梦血量54(×1.5)；切回标准生效",
+              ok_diff, f"veteran maxHp={[e['maxHp'] for e in info_v]} score={st_v['score']} kills={st_v['kills']} nightmare maxHp={[e['maxHp'] for e in info_n]} saved={diff_ui['saved']}→{diff_after['saved']}")
+
+        # 21. R11 战斗评级：阈值映射 + 结算面板徽章
+        page.evaluate("() => window.__neonRangeTest.startWithoutPointerLock()")
+        wait_for(page, lambda s: s["enemies"] == 3, 30)
+        ranks = page.evaluate("() => [7000, 4000, 2000, 0].map(sc => window.__neonRangeTest.rankFor(sc))")
+        page.evaluate("() => window.__neonRangeTest.hurt(9999)")
+        st_over = wait_for(page, lambda s: s["state"] == "over", 20)
+        rk = page.evaluate("() => ({ rank: document.querySelector('#final-rank').textContent, title: document.querySelector('#rank-title').textContent, score: window.__neonRangeTest.state().score })")
+        ok_rk = ranks == ["S", "A", "B", "C"] and st_over["state"] == "over" and rk["rank"] == "C" and rk["title"] == "新兵上阵" and rk["score"] == 0
+        check("21 战斗评级：rankFor 阈值 S/A/B/C 正确、结算面板显示评级徽章与称号（0 分→C 新兵上阵）",
+              ok_rk, f"ranks={ranks} over={rk}")
+
+        # 22. 控制台零报错
+        check("22 控制台零报错（0 console error / 0 pageerror）", len(errors) == 0, str(errors[:3]))
 
         browser.close()
 
